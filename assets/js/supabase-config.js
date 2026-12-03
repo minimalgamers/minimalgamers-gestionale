@@ -234,7 +234,7 @@ async function dbSaveProcessedOrder(shopifyOrderId, orderData) {
         if (old && clean.custom_properties !== undefined) {
             const nuove = typeof clean.custom_properties === 'string' ? JSON.parse(clean.custom_properties) : clean.custom_properties || {};
             clean.custom_properties = {...nuove};
-            for (const k of ['_costi_netti_gestionale', '_iva_vendita_gestionale','_sostituzioni_componenti', '_esclusioni_acquisto_gestionale', '_scelte_acquisto_gestionale', '_modifica_distinta_gestionale', '_acquisti_parziali_gestionale'])
+            for (const k of ['_costi_netti_gestionale', '_iva_vendita_gestionale', '_vendita_manuale_gestionale', '_sostituzioni_componenti', '_esclusioni_acquisto_gestionale', '_scelte_acquisto_gestionale', '_modifica_distinta_gestionale', '_acquisti_parziali_gestionale'])
                 if (cp?.[k] !== undefined) clean.custom_properties[k] = cp[k];
         }
         if (old) {
@@ -515,7 +515,7 @@ async function dbUpdateProcessedOrder(shopifyOrderId, fields) {
         if (clean.custom_properties !== undefined) {
         const nuove = typeof clean.custom_properties === 'string' ? JSON.parse(clean.custom_properties) : clean.custom_properties || {};
         clean.custom_properties = { ...nuove };
-        for (const k of ['_acquisto_confermato_gestionale', '_costi_netti_gestionale', '_iva_vendita_gestionale', '_sostituzioni_componenti', '_esclusioni_acquisto_gestionale', '_scelte_acquisto_gestionale', '_modifica_distinta_gestionale', '_acquisti_parziali_gestionale']) {
+        for (const k of ['_acquisto_confermato_gestionale', '_costi_netti_gestionale', '_iva_vendita_gestionale', '_vendita_manuale_gestionale', '_sostituzioni_componenti', '_esclusioni_acquisto_gestionale', '_scelte_acquisto_gestionale', '_modifica_distinta_gestionale', '_acquisti_parziali_gestionale']) {
             if (cp[k] !== undefined) clean.custom_properties[k] = cp[k];
             else delete clean.custom_properties[k];
         }

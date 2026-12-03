@@ -134,6 +134,8 @@ body.mg-glass-desk #processed-container > .order-card {scroll-margin-top:220px;m
 .manual-build-costs{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px;margin-top:8px;}
 .manual-build-costs input,.manual-build-detail{box-sizing:border-box;display:block;width:100%;min-width:0;}
 .manual-build-costs label,.manual-build-detail-label{display:block;font-size:12px;margin-top:5px;}
+.manual-sale-label{display:grid;gap:6px;font-size:14px;font-weight:600;}
+.manual-buyer-button{max-width:100%;margin-top:8px;}
 .manual-build-note{font-size:12px;margin:6px 0 0;line-height:1.4;color:#52617a;}
 #manual-build-extras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
 #manual-build-status{margin:0;font-size:13px;line-height:1.4;}

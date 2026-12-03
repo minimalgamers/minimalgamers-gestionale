@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-function env() {
-    const s={window:{},document:{getElementById:()=>null,readyState:'complete'}};
+function env(cache = {}) {
+    const s={window:{},document:{getElementById:()=>null,readyState:'complete'},processedOrdersCache:cache};
     vm.createContext(s);
     vm.runInContext(readFileSync(new URL('../assets/js/accoppiamento-auto.js',import.meta.url),'utf8'),s);
     vm.runInContext(readFileSync(new URL('../assets/js/manual-builds.js',import.meta.url),'utf8'),s);
-    return s.window.MGManualBuild;
+    return {...s.window.MGManualBuild,finance:s.window.AccoppiamentoAuto};
 }
 const offer=(code,supplier,cost,stock,quantity=1)=>({codice:code,fornitore:supplier,descrizione:code,costo_unitario:cost,
     costo:cost*quantity,stock,quantita:quantity,ordinabile:true,disponibilita:stock+' pz'});
@@ -64,4 +64,20 @@ test('legacy manual EAN and MPN references consume the same stock as the supplie
         const saved={MANUAL_OLD:{components:[{id:9,type:'CPU',ean:reference,supplier:'ACTION',quantity:2,price:null}]}};
         assert.equal(M.propose(d,'VANGUARD',saved)[0].ean,'SKU-B');
     }
+});
+
+test('a saved gross manual sale is the order revenue, including explicit zero and VAT overrides',()=>{
+    const stored={totale:1499.90,il:'2026-12-03T11:00:00Z'};
+    const cache={MANUAL_1:{custom_properties:JSON.stringify({_vendita_manuale_gestionale:stored})},MANUAL_2:{}};
+    const A=env(cache).finance;
+    const sale=A.prezzoVendita('MANUAL_1',[]);
+    assert.equal(sale.totale,1499.90);
+    assert.equal(sale.pc,1499.90);
+    assert.equal(sale.data,stored.il);
+    assert.equal(sale.iva_vendita.aliquota,0.22);
+    assert.equal(sale.imponibile,1499.90/1.22);
+    assert.equal(A.prezzoVendita('MANUAL_2',[]),null);
+    cache.MANUAL_1.customProperties={_vendita_manuale_gestionale:{totale:0},_iva_vendita_gestionale:{aliquota:0.04}};
+    assert.equal(A.prezzoVendita('MANUAL_1',[]).totale,0);
+    assert.equal(A.prezzoVendita('MANUAL_1',[]).iva_vendita.aliquota,0.04);
 });

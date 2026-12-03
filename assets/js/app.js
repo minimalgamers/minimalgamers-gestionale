@@ -1415,7 +1415,8 @@ async function saveProcessedOrderToDB(shopifyOrderId, orderData) {
                 const caseColor = readColor(cv) || CASE_EAN_COLOR[String(cv).toUpperCase().trim()] || '';
                 if (caseColor) {
                     const kit = comps.find(c => String(c.component_type || c.type || '').toUpperCase() === 'KIT GAMING');
-                    if (kit) {
+                    const kitBuyer = orderData.customProperties?._origine_build_manuale?.scelte_buyer_desk?.['KIT GAMING'];
+                    if (kit && !(kitBuyer && kit.ean === kitBuyer.ean && kit.supplier === kitBuyer.fornitore)) {
                         const newVal = `KIT GAMING ${caseColor}`;
                         const cur = kit.ean || kit.value || kit.product_name || '';
                         if (String(cur).toUpperCase() !== newVal.toUpperCase()) {
@@ -2847,6 +2848,7 @@ async function processShopifyOrders(ordersData) {
     for (const [shopifyId, savedOrder] of Object.entries(processedOrdersCache)) {
         if (shopifyId.startsWith('MANUAL_')) {
             const orderName = savedOrder.orderIdFlip || shopifyId;
+            const manualTotal = window.AccoppiamentoAuto?.prezzoVendita(shopifyId)?.totale.toFixed(2) ?? '0';
             
             
             if (isOrderHidden(shopifyId)) {
@@ -2859,7 +2861,7 @@ async function processShopifyOrders(ordersData) {
                     createdAt: new Date().toISOString(),
                     financialStatus: 'paid',
                     fulfillmentStatus: null,
-                    total: '0',
+                    total: manualTotal,
                     currency: 'EUR',
                     billingName: 'Ordine Manuale',
                     operator: savedOrder.operator || null,
@@ -2893,7 +2895,7 @@ async function processShopifyOrders(ordersData) {
                     createdAt: new Date().toISOString(),
                     financialStatus: 'paid',
                     fulfillmentStatus: null,
-                    total: '0',
+                    total: manualTotal,
                     currency: 'EUR',
                     billingName: 'Ordine Manuale',
                     operator: savedOrder.operator || null,
@@ -3842,6 +3844,9 @@ async function loadManualOrderComponents(orderId) {
     
     
     await loadProductNamesForEANs(orderId);
+    if (window.AccoppiamentoAuto?.prezzoVendita(orderId)) {
+        window.AccoppiamentoAuto.decora(orderId, { configKey: 'MANUALE' });
+    }
 }
 
 
@@ -12180,13 +12185,6 @@ document.getElementById('save-manual-order')?.addEventListener('click', async ()
     const caseColor = document.getElementById('manual-case-color')?.value;
     const coolerColor = document.getElementById('manual-cooler-color')?.value;
     
-    if (caseColor) {
-        localStorage.setItem(`component-color-${manualOrderId}-CASE`, caseColor);
-    }
-    if (coolerColor) {
-        localStorage.setItem(`component-color-${manualOrderId}-COOLER`, coolerColor);
-    }
-    
     
     let countA = 0;
     let countB = 0;
@@ -12219,6 +12217,8 @@ document.getElementById('save-manual-order')?.addEventListener('click', async ()
         const success = await saveProcessedOrderToDB(manualOrderId, orderData);
         
         if (success) {
+            if (caseColor) localStorage.setItem(`component-color-${manualOrderId}-CASE`, caseColor);
+            if (coolerColor) localStorage.setItem(`component-color-${manualOrderId}-COOLER`, coolerColor);
             
             await saveOperatorAssignmentToDB(manualOrderId, assignedOperator);
             

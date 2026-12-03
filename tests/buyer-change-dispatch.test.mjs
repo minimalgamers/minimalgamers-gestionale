@@ -83,6 +83,24 @@ test('the real bulk-offer callback changes its preview selection without persist
  assert.equal(result.scelte.length,1);assert.equal(result.scelte[0].scelta.codice,'ARC-B570');
 });
 
+test('a Buyer Desk pick can fill one draft and closing that draft cancels its pending selection',async()=>{
+ const f=fixture(),{A}=f,received=[];
+ const useChoice=d=>received.push(A.sceltaDaBuyerDesk(d));
+ const cancel=A.apriSceltaPerBozza({tipo:'GPU',nome:'',ean:''},'GPU',useChoice);
+ f.message();await tick();
+ assert.equal(received[0].codice,'ARC-B570');
+ assert.equal(received[0].costo,180);
+ assert.equal(A.cambio.riga,null);
+ const close=A.apriSceltaPerBozza({tipo:'GPU'},'GPU',useChoice);
+ cancel();
+ assert.ok(A.cambio.riga);
+ close();
+ f.message();
+ await tick();
+ assert.equal(received.length,1);
+ assert.equal(f.writes.length,0);
+});
+
 test('a direct order-card choice uses its own confirmation and retains paid, frozen and stale identity guards',async()=>{
  const f=fixture(),{A,cache}=f;
  cache['77.1'].components[0].quantity=2;

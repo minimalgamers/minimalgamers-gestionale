@@ -2,7 +2,9 @@
 (function () {
     'use strict';
     const baseTypes = ['CPU','MOBO','RAM','GPU','SSD','PSU','CASE','COOLER'];
-    const state = {token:0, data:null, build:'', rows:[], loading:false};
+    const searchNames = {CPU:'processore',MOBO:'scheda madre',PSU:'alimentatore',COOLER:'dissipatore'};
+    const saleInputId = 'manual-order-sale-total';
+    const state = {token:0, data:null, build:'', rows:[], loading:false, buyerChoices:new Map(), cancelBuyer:null};
     const api = () => window.AccoppiamentoAuto;
     const normal = s => String(s || '').trim().toUpperCase();
     const key = (supplier, code) => JSON.stringify([normal(supplier),api().chiave(code)]);
@@ -113,8 +115,50 @@
             supplier:document.getElementById('manual-'+id+'-supplier-value'),quantity:document.getElementById('manual-'+id+'-quantity'),
             cost:document.getElementById('manual-'+id+'-cost'),note:document.getElementById('manual-'+id+'-note')};
     }
+    function cancelBuyer() {
+        state.cancelBuyer?.();
+        state.cancelBuyer=null;
+    }
+
+    function chooseFromBuyer(type) {
+        if (document.getElementById('save-manual-order')?.disabled) return;
+        cancelBuyer();
+        const c=controls(type), token=state.token;
+        const name=c.name.value.trim();
+        const piece={tipo:type,nome:name,ean:c.ean.value.trim()};
+        const results=document.getElementById('manual-search-results');
+        if(results)results.style.display='none';
+        const query=name || searchNames[type] || type;
+        state.cancelBuyer=api().apriSceltaPerBozza(piece,query,d=>{
+            if(token!==state.token || document.getElementById('save-manual-order')?.disabled) return;
+            const a=api().sceltaDaBuyerDesk(d);
+            const offer=findOffer(state.data,a.fornitore,a.codice);
+            const ean=offer?.codice || a.codice;
+            const unit=api().costoHardwareFisso(type,ean,a.fornitore,state.data) ?? offer?.costo_unitario ?? a.costo;
+            const row={type,name:a.descrizione,ean,supplier:a.fornitore,quantity:c.quantity.value,unit,
+                auto:!!offer,note:'Buyer Desk · '+(offer?.disponibilita || a.disponibilita || 'disponibilità da verificare')};
+            state.buyerChoices.set(type,row);
+            setRow(row);
+        });
+    }
+
+    function saleTotal() {
+        const value=document.getElementById(saleInputId).value.trim();
+        if(!value)return null;
+        const amount=api().numeroCosto(value);
+        if(amount===null)throw new Error('Inserisci un totale di vendita valido, per esempio 1.499,90.');
+        return amount;
+    }
+
     function addEditor(wrapper,type) {
         const c = controls(type);
+        const buyer=document.createElement('button');
+        buyer.type='button';
+        buyer.className='manual-buyer-button';
+        buyer.textContent='Scegli dal Buyer Desk';
+        buyer.setAttribute('aria-label','Scegli '+type+' dal Buyer Desk');
+        buyer.addEventListener('click',()=>chooseFromBuyer(type));
+        c.ean.before(buyer);
         for (const [input,label] of [[c.ean,'Codice articolo'],[c.supplier,'Fornitore']]) {
             if (!input) continue;
             input.type='text';input.classList.add('manual-build-detail');input.setAttribute('aria-label',label+' '+type);
@@ -127,9 +171,10 @@
         const note=document.createElement('p');note.id='manual-'+type.toLowerCase().replace(/[^a-z0-9_-]/g,'-')+'-note';note.className='manual-build-note';
         wrapper.append(costs,note);
         c.name.addEventListener('input', () => {
-            const original=state.rows.find(r=>r.type===type);
+            const original=state.buyerChoices.get(type) || state.rows.find(r=>r.type===type);
             if(original && c.name.value!==original.name) {
-                c.ean.value='';controls(type).cost.value='';
+                state.buyerChoices.delete(type);
+                c.ean.value='';c.supplier.value='';controls(type).cost.value='';
                 controls(type).note.textContent='Scelta manuale · inserisci codice, costo e verifica la disponibilità';
             }
         });
@@ -137,6 +182,8 @@
     function setRow(row) {
         const c=controls(row.type);
         c.name.value=row.name;c.ean.value=row.ean;c.supplier.value=row.supplier;c.quantity.value=row.quantity;
+        const badge=c.name.nextElementSibling;
+        if(badge?.classList.contains('manual-supplier-badge'))badge.style.display='none';
         c.cost.value=row.unit == null ? '' : String(round(row.unit)).replace('.',',');
         c.note.textContent=row.note || '';
     }
@@ -149,6 +196,10 @@
     }
     async function open() {
         const token=++state.token;state.build='';state.rows=[];state.data=null;state.loading=true;
+        cancelBuyer();
+        state.buyerChoices.clear();
+        document.getElementById(saleInputId).value='';
+        for(const id of ['manual-case-color','manual-cooler-color'])document.getElementById(id).value='';
         document.getElementById('manual-build-select').value='';
         document.getElementById('manual-build-extras').replaceChildren();
         for (const type of baseTypes) {const c=controls(type);c.quantity.value=1;c.cost.value='';c.note.textContent='';}
@@ -165,15 +216,18 @@
         } catch(e) { if(token===state.token)status(e.message); }
         finally {if(token===state.token)state.loading=false;}
     }
-    function close() {state.token++;state.loading=false;}
+    function close() {state.token++;state.loading=false;cancelBuyer();}
     async function loadBuild() {
         if(state.loading)return;
+        cancelBuyer();
         const build=document.getElementById('manual-build-select').value.trim(),token=state.token;
         state.loading=true;status('Verifico prezzi e quantità disponibili…');
         try {
             const data=await readData();
             if(token!==state.token)return;
             const rows=propose(data,build,cache());
+            cancelBuyer();
+            state.buyerChoices.clear();
             const extras=document.getElementById('manual-build-extras');extras.replaceChildren();
             for(const row of rows) {
                 if(!baseTypes.includes(row.type)) {
@@ -196,6 +250,7 @@
         const type=input.dataset.component;
         const c=controls(type);
         if(!c.cost)return;
+        state.buyerChoices.delete(type);
         const offer=findOffer(state.data,supplier,ean);
         if(offer)c.ean.value=offer.codice;
         c.cost.value=offer ? String(api().costoHardwareFisso(type,ean,supplier,state.data) ?? offer.costo_unitario).replace('.',',') : '';
@@ -204,8 +259,10 @@
     }
     async function prepareSave(components) {
         if(state.loading)throw new Error('Attendi il caricamento della distinta.');
+        cancelBuyer();
+        const sale=saleTotal();
         const token=state.token;
-        const data=state.build ? await readData() : state.data;
+        const data=state.build || state.buyerChoices.size ? await readData() : state.data;
         if(token!==state.token)throw new Error('Inserimento annullato.');
         const used=data ? reserved(data,cache()) : new Map();
         const result=components.map(c=>({...c}));
@@ -213,14 +270,16 @@
             const c=controls(row.type);
             if(c.name.value.trim())result.push({type:row.type,name:c.name.value.trim(),ean:c.ean.value.trim(),supplier:c.supplier.value.trim()});
         }
-        const costs={},now=new Date().toISOString();
+        const costs={},buyerRefs={},now=new Date().toISOString();
         for(const p of result) {
             const c=controls(p.type),quantity=Number(c.quantity.value),unit=api().numeroCosto(c.cost.value);
             if(!Number.isInteger(quantity)||quantity<1)throw new Error('Quantità non valida per '+p.type);
             if(state.build && unit==null)throw new Error('Inserisci il costo netto di '+p.type);
             p.quantity=quantity;p.ean=p.ean||p.name;p.supplier=normal(p.supplier);p.price=null;
             if(state.build && !p.supplier)throw new Error('Inserisci il fornitore di '+p.type);
-            const original=state.rows.find(r=>r.type===p.type);
+            const buyerChoice=state.buyerChoices.get(p.type);
+            const isBuyerChoice=buyerChoice && key(buyerChoice.supplier,buyerChoice.ean)===key(p.supplier,p.ean);
+            const original=isBuyerChoice ? buyerChoice : state.rows.find(r=>r.type===p.type);
             const offer=findOffer(data,p.supplier,p.ean);
             if(offer)p.ean=offer.codice;
             if(original?.auto && key(original.supplier,original.ean)===key(p.supplier,p.ean) && !offer)
@@ -232,17 +291,32 @@
                 const currentCost=api().costoHardwareFisso(p.type,p.ean,p.supplier,data) ?? offer.costo_unitario;
                 if(original?.auto && key(original.supplier,original.ean)===k && unit===round(original.unit) && unit!==round(currentCost)) {
                     c.cost.value=String(round(currentCost)).replace('.',',');
+                    original.unit=currentCost;
                     throw new Error('Costo aggiornato per '+p.type+'. Controlla il nuovo importo e premi Salva ordine.');
                 }
             }
             if(unit!=null)costs[api().chiaveCostoOrdine(p.type,p.ean,p.supplier)]={unitario:unit,ambito:'ordine',il:now,fonte:'ordine_manuale'};
+            if(isBuyerChoice)buyerRefs[p.type]={ean:p.ean,fornitore:p.supplier};
         }
         return {components:result,configName:state.build || 'MANUALE',pcItemName:state.build || null,
             customProperties:{_costi_netti_gestionale:costs,
-                _origine_build_manuale:{nome:state.build || null,listini:data?.listini || null,il:now}}};
+                ...(sale===null ? {} : {[api().K_VENDITA_MANUALE]:{totale:sale,il:now}}),
+                _origine_build_manuale:{nome:state.build || null,listini:data?.listini || null,il:now,
+                    ...(Object.keys(buyerRefs).length ? {scelte_buyer_desk:buyerRefs} : {})}}};
     }
     function init() {
         if(!document.getElementById('manual-build-select'))return;
+        const sale=document.createElement('label');
+        sale.className='manual-sale-label';
+        sale.textContent='Totale vendita PC (€ IVA inclusa)';
+        const amount=document.createElement('input');
+        amount.id=saleInputId;
+        amount.className='manual-build-detail';
+        amount.type='text';
+        amount.inputMode='decimal';
+        amount.placeholder='Es. 1.499,90';
+        sale.append(amount);
+        document.getElementById('manual-order-id').parentElement.after(sale);
         for(const type of baseTypes)addEditor(document.getElementById('manual-'+type.toLowerCase()).closest('.manual-component-wrapper'),type);
         document.getElementById('manual-build-load').addEventListener('click',loadBuild);
     }

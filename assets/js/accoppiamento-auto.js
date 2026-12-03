@@ -480,6 +480,7 @@
     }
 
     const K_COSTI_ORDINE = '_costi_netti_gestionale';
+    const K_VENDITA_MANUALE = '_vendita_manuale_gestionale';
     function proprietaOrdine(orderId) {
         let cp = typeof processedOrdersCache !== 'undefined' ? processedOrdersCache[orderId]?.customProperties || processedOrdersCache[orderId]?.custom_properties : null;
         if (typeof cp === 'string') { try { cp = JSON.parse(cp); } catch { cp = null; } }
@@ -1338,6 +1339,14 @@
     // uno a testa); + spedizione pagata dal cliente (diviso tra i PC dell'ordine). Gli altri articoli dell'ordine non
     // entrano: il loro costo non e' nella scheda (si elencano per non perderli di vista).
     function prezzoVendita(orderId, ordini, auto, ordiniRecenti) {
+        if (String(orderId).startsWith('MANUAL_')) {
+            const vendita = proprietaOrdine(orderId)[K_VENDITA_MANUALE];
+            const totale = vendita?.totale;
+            if (!Number.isFinite(totale) || totale < 0) return null;
+            const regime = ivaVendita(orderId, null, null);
+            return { totale, pc: totale, imponibile: totale / (1 + regime.aliquota),
+                iva_vendita: regime, data: vendita.il, manuale: true };
+        }
         const [idBase, n] = String(orderId).split('.');
         const ord = (ordini || []).find(o => String(o.id) === idBase);
         if (!ord || !Array.isArray(ord.line_items)) return null;
@@ -4912,8 +4921,16 @@
             `&da=${encodeURIComponent(`${riga.codice || ''} ${riga.descrizione || ''}`.trim().slice(0, 120))}`;
         const w = window.open(url, '_blank');
         cambio.finestra = w;
-        if (!w) avvisa('Il browser ha bloccato la finestra del Buyer Desk: consenti i pop-up per il gestionale.', 'warning');
-        else avvisa('Buyer Desk aperto: cerca il pezzo e premi «Scegli»', 'info');
+        if (!w) {
+            cambio.riga = null;
+            avvisa('Il browser ha bloccato la finestra del Buyer Desk: consenti i pop-up per il gestionale.', 'warning');
+        } else avvisa('Buyer Desk aperto: cerca il pezzo e premi «Scegli»', 'info');
+    }
+
+    function apriSceltaPerBozza(pezzo, ricerca, applica) {
+        const riga = { codice: pezzo.ean, descrizione: pezzo.nome, pezzi: [pezzo], ricerca, proposta: true, applica };
+        apriCambio(riga);
+        return () => { if (cambio.riga === riga) cambio.riga = null; };
     }
 
     // Messaggio dal Buyer Desk: valido solo dalla sua origine, con un cambio chiesto da qui nell'ultima ora
@@ -5537,7 +5554,7 @@
         const riga = cambio.riga;
         if (!riga) return;
         for (const tipo of new Set((riga.pezzi || []).map(p => p.tipo))) verificaCategoriaAcquisto(tipo, d);
-        // Only the bulk-offer editor uses the boolean marker and a callback.
+        // The bulk-offer editor and the manual-order form apply the choice in their draft.
         // Purchase-summary rows carry an allocation object in `proposta`.
         if (riga.proposta === true) {
             if (typeof riga.applica !== 'function') throw new Error('Finestra proposte non più disponibile: riapri il confronto');
@@ -5747,7 +5764,7 @@
         acquistoConfermato, proposteOrdine, tabellaProposte, salvaPrezzi, barraScrivania, aggiornaScrivania,
         confermaScrivania, ambitoConferma, ultimiConti, URL_AGGIORNA_LISTINI, pulisciModificheLocali, pezziMigliori, sostitutoDaOrdine,
         indiceOfferte, invalidaIndiceOfferte, offertaOrdinabile, motivoScadenzaOfferta, verificaListini, attendiListini, validaScelte, proposteAccessori, richiediJson,
-        chiaveCostoOrdine, costoInseritoOrdine, numeroCosto, salvaCostoInserito, apriCosto, pannelloCostiMancanti, costoRigaVerificato, offertaDelPezzo, prezzoConferma, ivaVendita,
+        chiaveCostoOrdine, costoInseritoOrdine, numeroCosto, salvaCostoInserito, apriCosto, pannelloCostiMancanti, costoRigaVerificato, offertaDelPezzo, prezzoConferma, ivaVendita, K_VENDITA_MANUALE,
         indiceCostiProdotto, costiProdotto, aliasCostoProdotto, aggiornaCorrezioniProdotto,
         nettoPagato, magazzinoDellaRiga, definizioneScorta, costoDelPrelievo, prelevaRiga,
         indiceSostituzioni, sostituzioneDefinitiva, sostituzioniProdotto, salvaSostituzioneDefinitiva, costoSostituzione, quotazioneScelta,
@@ -5762,7 +5779,7 @@
         categoriaScheda, categoriaVoce, catturaScrivania, mostraModo, renderRiepilogoAuto, riepilogo,
         fasiAcquisti, htmlFasiAcquisti, htmlAcquistiAttivi, htmlStoricoAcquisti, htmlFuoriAcquisti,
         htmlFornitoriDaOrdinare, pezziDaRegistrareFornitore, stessoArticoloRegistrazione, canaleSostituzioneRegistrata, registraAcquisti, salvaSostituzioneRegistrata, htmlRigaDaOrdinare, raggruppaReferenzeAcquisto, bersaglioReferenzaVista, linkAmazon, disegnaRiepilogo, apriCambio, sceltaValida, applicaScelta,
-        cambio, ricercaPerCambio, ordiniEmail, completezzaOrdine, testoEmail, rigaEmail, urlOutlook, avvisiEmail, htmlEmailOrdini, apriEmailOrdine,
+        cambio, ricercaPerCambio, apriSceltaPerBozza, ordiniEmail, completezzaOrdine, testoEmail, rigaEmail, urlOutlook, avvisiEmail, htmlEmailOrdini, apriEmailOrdine,
         righeOpzioniScheda, corpoPezzi, sezioniAperte, rigaNonPagate, rigaUpgradePagati, fornitoreVago, mostraUtile, pezzoDelCodice, nomeDaCodice,
         comeSiPaga, righePezziConto, chiaveEquivalenza, pezziSimili, schedeElaborate, apriCambioPezzo, htmlSceltaScheda, pcDaCambiare, salvaCambio,
         ricercaProposta, differenzaProposta, sceltaDaBuyerDesk, righeUguali, sommaScelte, testoSomma, htmlProposteScelta,

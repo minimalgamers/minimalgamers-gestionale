@@ -46,12 +46,13 @@ const plan=()=>({expected:{id:10,type:'SSD',ean:'OLD',supplier:'ACTION',quantity
 
 test('free-text replacement is persisted only on the selected component with its own supplier',async()=>{
  const f=fixture(),p=plan();
- p.source='manuale';p.replacement={ean:'SSD 2TB NVMe',name:'SSD 2TB NVMe acquistato su Amazon',supplier:'AMAZON',quantity:1};
+ p.source='manuale';p.foglio=2;p.replacement={ean:'SSD 2TB NVMe',name:'SSD 2TB NVMe acquistato su Amazon',supplier:'AMAZON',quantity:1};
  const out=await f.s.dbReplacePurchaseComponent('77-2',p);
  assert.equal(out.component.name,p.replacement.name);assert.equal(out.component.supplier,'AMAZON');
  assert.equal(f.rows[1].ean,'SECOND');assert.equal(f.rows[0].price,null);
  const manual=Object.values(out.customProperties._scelte_acquisto_gestionale);
  assert.equal(manual[0].descrizione,p.replacement.name);
+ assert.equal(manual[0].fonte,'manuale');
 });
 const exclusion=()=>({key:'77-2|SSD|OLD|ACTION|10',tipo:'SSD',ean:'OLD',fornitore:'ACTION',componentId:10,quantita:1,foglio:2,excluded:true});
 test('replacement updates only the exact original row, persists assembly name and preserves prices/history',async()=>{
@@ -68,14 +69,16 @@ test('applying an allocation proposal does not pin the old automatic suggestion 
  assert.equal(f.order.custom_properties._scelte_acquisto_gestionale,undefined);
  assert.deepEqual(f.writes.map(w=>w.table),['processed_orders','processed_order_components','processed_orders']);
 });
-test('a supplier allocation cannot apply a component moved or excluded since review',async()=>{
- const voce=exclusion(), scope={...plan(),source:'allocation_plan',foglio:2,chiaveAcquisto:voce.key};
- const moved=fixture();moved.order.foglio_di_lavoro=3;
- await assert.rejects(()=>moved.s.dbReplacePurchaseComponent('77-2',scope),/spostata/);
- const excluded=fixture({cp:{_esclusioni_acquisto_gestionale:{[voce.key]:{...voce,escluso:true}}}});
- await assert.rejects(()=>excluded.s.dbReplacePurchaseComponent('77-2',scope),/escluso dagli acquisti/);
- assert.equal(moved.writes.length+excluded.writes.length,0);
- assert.equal(excluded.rows[0].ean,'OLD');
+test('supplier allocations and manual changes cannot update a component moved or excluded since review',async()=>{
+ for(const source of ['allocation_plan','manuale']){
+  const voce=exclusion(), scope={...plan(),source,foglio:2,chiaveAcquisto:voce.key};
+  const moved=fixture();moved.order.foglio_di_lavoro=3;
+  await assert.rejects(()=>moved.s.dbReplacePurchaseComponent('77-2',scope),/spostata/);
+  const excluded=fixture({cp:{_esclusioni_acquisto_gestionale:{[voce.key]:{...voce,escluso:true}}}});
+  await assert.rejects(()=>excluded.s.dbReplacePurchaseComponent('77-2',scope),/escluso dagli acquisti/);
+  assert.equal(moved.writes.length+excluded.writes.length,0);
+  assert.equal(excluded.rows[0].ean,'OLD');
+ }
 });
 test('whole RAM replacement can change module count; stale old quantity cannot target the row',async()=>{
  const {s,rows}=fixture();const p=plan();p.replacement.quantity=2;

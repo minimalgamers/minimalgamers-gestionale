@@ -210,5 +210,25 @@ test('il cambio fornitore è visibile su righe pronte, proposte e bloccate',() =
     const second = app.htmlAcquistiAttivi(summary,verifica.righe,'verifica','fornitori');
     assert.match(second,/MSI MAG CoreFrozr[\s\S]*data-rf-applica="1"[^>]*>[^<]+<\/button><button[^>]+data-rf-cambia="1"/);
     assert.match(second,/RAM senza stock[\s\S]*data-rf-cambia="2"[^>]*>🔁 Cambia fornitore<\/button><details class="acc-rf-menu">/);
-    assert.match(second,/<summary>Altre azioni<\/summary><div[^>]*><button[^>]+data-rf-escludi="1"/);
+    assert.match(second,/<summary>Altre azioni<\/summary><div[^>]*><button[^>]+data-rf-modifica-prodotto="1"[^>]*>Modifica prodotto<\/button><button[^>]+data-rf-escludi="1"/);
+});
+
+test('la sostituzione a mano mostra il nome esatto in Acquisti anche senza SKU e con un piano precedente',()=>{
+    const {app,context}=setup();
+    const descrizione='MSI MAG X870 Tomahawk WiFi';
+    const pezzo={id:5016,type:'MOBO',ean:descrizione,name:descrizione,supplier:'AMAZON',quantity:1,price:null};
+    const ordine=desk([pezzo]);
+    ordine.customProperties._scelte_acquisto_gestionale={manuale:{tipo:'MOBO',ean:descrizione,fornitore:'AMAZON',
+        componentId:pezzo.id,quantita:1,descrizione,fonte:'manuale',esplicita:true}};
+    context.processedOrdersCache['5016']=ordine;
+    const dati={ordini:{5016:{pc:[{quantita:1,pezzi:[{tipo:'MOBO',
+        auto:{codice:'B850-TMHK',descrizione:'MSI MAG B850 Tomahawk WiFi',fornitore:'ESPRINET',costo:173.16,quantita:1}}]}]}}};
+    const riga={tipo:'MOBO',ean:descrizione,fornitore:'AMAZON',quantita:1};
+    const r=app.daOrdinare(dati,[{id:'5016',nome:'#5016MSI',foglio:1,salvati:[pezzo],righe:[riga]}],{});
+    assert.equal(r.righe[0].descrizione,descrizione);
+    assert.equal(r.righe[0].fornitore,'AMAZON');
+    assert.equal(r.righe[0].quantita,1);
+    assert.equal(r.esclusioni.length+r.registrati.length,0);
+    assert.equal(r.righe[0].daConfermare,true);
+    assert.match(app.htmlAcquistiAttivi(r,r.righe,'verifica','fornitori'),/MSI MAG X870 Tomahawk WiFi[\s\S]*Modifica prodotto/);
 });

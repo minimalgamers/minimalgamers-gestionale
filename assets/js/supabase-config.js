@@ -728,7 +728,7 @@ async function dbReplacePurchaseComponent(shopifyOrderId, plan) {
     if(recovered?.key===intentKey)return {component:recovered.component,customProperties:recovered.customProperties};
     const { order, cp } = await dbPurchaseOrder(shopifyOrderId);
     if (cp._acquisto_confermato_gestionale) throw new Error('Acquisto confermato: distinta e costi protetti');
-    if ((plan.source === 'allocation_plan' || receipt) && plan.foglio != null && Number(order.foglio_di_lavoro || 1) !== Number(plan.foglio))
+    if (plan.foglio != null && Number(order.foglio_di_lavoro || 1) !== Number(plan.foglio))
         throw new Error('La scheda è stata spostata: ricalcola il riepilogo');
     let intent=cp._modifica_distinta_gestionale;
     if(intent&&intent.key!==intentKey)throw new Error('Altra sostituzione in corso: completa o riprova prima la modifica precedente');
@@ -762,7 +762,7 @@ async function dbReplacePurchaseComponent(shopifyOrderId, plan) {
     if (old.price != null || prior && (!receipt || prior.stato !== 'ordinato' || prior.il !== receipt.precedente))
         throw new Error('Pezzo già ordinato o pagato: componente protetto');
     if (receipt && !prior && receipt.precedente) throw new Error('Acquisto cambiato: ricarica il registro');
-    const esclusione = (plan.source === 'allocation_plan' || receipt) && cp._esclusioni_acquisto_gestionale?.[plan.chiaveAcquisto];
+    const esclusione = (['allocation_plan','manuale'].includes(plan.source) || receipt) && cp._esclusioni_acquisto_gestionale?.[plan.chiaveAcquisto];
     if ((esclusione?.escluso || esclusione?.excluded) && !esclusione.personalizzato && esclusione.componentId != null &&
         purchaseSameComponent(old, {id:esclusione.componentId,type:esclusione.tipo,ean:esclusione.ean,
             supplier:esclusione.fornitore,quantity:esclusione.quantita}))
@@ -780,7 +780,8 @@ async function dbReplacePurchaseComponent(shopifyOrderId, plan) {
         const key = JSON.stringify([old.id,String(r.ean),String(r.supplier),Number(r.quantity || e.quantity || 1)]);
         customProperties = { ...cp, _scelte_acquisto_gestionale: { ...(cp._scelte_acquisto_gestionale || {}), [key]: {
             tipo:e.type, ean:String(r.ean), fornitore:String(r.supplier), componentId:old.id,
-            quantita:Number(r.quantity || e.quantity || 1), descrizione:String(r.name), esplicita:true, il:new Date().toISOString()
+            quantita:Number(r.quantity || e.quantity || 1), descrizione:String(r.name), fonte:plan.source || 'buyer_desk',
+            esplicita:true, il:new Date().toISOString()
         } } };
     }
     if(!intent){

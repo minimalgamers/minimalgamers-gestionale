@@ -2441,7 +2441,7 @@
         b.dataset.scrivania = String(n);
         b.innerHTML = `<button type="button" class="acc-btn-aggiorna" title="Listini dei fornitori di adesso e pezzi migliori con le regole di sempre, per i PC non ancora acquistati">🔄 AGGIORNA PREZZI PRODOTTO</button>` +
             `<button type="button" class="acc-btn-conferma" title="Hai comprato i pezzi dei PC di questa scrivania: i prezzi pagati restano nei conti">✅ CONFERMA ACQUISTO PEZZI</button>` +
-            '<button type="button" class="acc-btn-inventra" title="Attiva la sincronizzazione continua degli ordini confermati di questa scrivania">Invia confermati a INVENTRA</button>' +
+            '<button type="button" class="acc-btn-inventra" title="Sincronizza tutti gli ordini di questa scrivania">Invia a INVENTRA</button>' +
             `<span class="acc-barra-stato">Scrivania E${n}</span>`;
         cont.insertBefore(b, cont.firstChild);
         b.querySelector('.acc-btn-aggiorna').addEventListener('click', () => aggiornaScrivania(n, b));

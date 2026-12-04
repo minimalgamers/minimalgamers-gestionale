@@ -3140,7 +3140,7 @@
         const blocchi = ids.map(id => {
             const conti = ultimiConti[id];
             if (!conti || !conti.righe.length) return '';
-            const nome = (dati && dati.ordini && (dati.ordini[String(id).split('.')[0]] || {}).nome) || `#${id}`;
+            const nome = nomeOrdineScrivania(id, dati);
             const incompatibili = conti.righe.map(r => motivoCategoriaAcquisto(r.tipo,r,dati)).filter(Boolean);
             return `<div class="acc-fin-ordine"><label><input type="checkbox" data-ordine="${esc(id)}" ${conti.nMancantiExtra || incompatibili.length ? 'disabled' : 'checked'}> <b>${esc(nome)}</b></label>` +
                 (conti.nMancantiExtra ? '<p>Completa prima i costi delle opzioni e degli upgrade nella scheda.</p>' : '') +
@@ -5187,6 +5187,11 @@
         return auto && Array.isArray(auto.pezzi) ? auto.pezzi.find(x => x.tipo === t) || null : null;
     }
 
+    function nomeOrdineScrivania(id, dati) {
+        const salvato = typeof processedOrdersCache === 'undefined' ? null : processedOrdersCache?.[id];
+        return salvato?.orderIdFlip || salvato?.order_id_flip || dati?.ordini?.[String(id).split('.')[0]]?.nome || `#${id}`;
+    }
+
     // PC elaborati nelle scrivanie E1–E4: solo gli ordini ancora da spedire, cioe' quelli caricati da Shopify (nella
     // cache ci sono anche centinaia di ordini vecchi gia' spediti, rimasti «elaborati»: quelli non si toccano)
     function schedeElaborate(ordiniShopify) {
@@ -5231,9 +5236,7 @@
         if (acquistoConfermato(orderId) || pezzoPreso(magazzinoDellaRiga(orderId,r))) {
             avvisa('Pezzo già acquistato o prelevato: lo storico resta protetto.','warning');return;
         }
-        let nomeOrdine = '';
-        try { nomeOrdine = (processedOrdersCache[orderId] || {}).orderIdFlip || ''; } catch (e) { nomeOrdine = ''; }
-        if (!nomeOrdine) nomeOrdine = ((stato.dati && stato.dati.ordini && stato.dati.ordini[String(orderId).split('.')[0]]) || {}).nome || `#${orderId}`;
+        const nomeOrdine = nomeOrdineScrivania(orderId, stato.dati);
         apriCambio({ codice: r.ean, descrizione: r.descrizione || r.nome || r.ean, ricerca:r.ricerca,
             // la ricerca nel Buyer Desk parte dal nome generico della scheda (es. «RTX 5060 Ti 8GB»): tutte le marche
             pezzi: [{ id: orderId, tipo: r.tipo, ean: r.ean, fornitore: r.fornitore || '', nome: r.nome || r.descrizione || '', ordine: nomeOrdine }],
@@ -6048,7 +6051,7 @@
         righePezziDiversi, cercaPerCodice, wattAlimentatore, utileConPezziGiusti, costoScheda, costoEquivalente,
         extraOrdine, righeExtra, contoOrdine, dettaglioPezzi, consigliato, costoMagazzino, prezzoAcquisto,
         acquistoConfermato, proposteOrdine, tabellaProposte, salvaPrezzi, barraScrivania, aggiornaScrivania,
-        confermaScrivania, ambitoConferma, ultimiConti, URL_AGGIORNA_LISTINI, pulisciModificheLocali, pezziMigliori, sostitutoDaOrdine,
+        confermaScrivania, nomeOrdineScrivania, ambitoConferma, ultimiConti, URL_AGGIORNA_LISTINI, pulisciModificheLocali, pezziMigliori, sostitutoDaOrdine,
         indiceOfferte, invalidaIndiceOfferte, offertaOrdinabile, motivoScadenzaOfferta, verificaListini, attendiListini, validaScelte, proposteAccessori, richiediJson,
         chiaveCostoOrdine, costoInseritoOrdine, numeroCosto, salvaCostoInserito, apriCosto, pannelloCostiMancanti, costoRigaVerificato, offertaDelPezzo, prezzoConferma, ivaVendita, K_VENDITA_MANUALE,
         indiceCostiProdotto, costiProdotto, aliasCostoProdotto, aggiornaCorrezioniProdotto,

@@ -365,6 +365,13 @@ vm.runInContext(`var processedOrdersCache = { '556': { components: [
   { type: 'PSU', ean: 'DEEPCOOL PF-600X 80+ BRONZE', supplier: 'ABACO', price: null } ] } };`, sandbox);
 assert.equal(A.acquistoConfermato('556'), false);
 assert.equal(A.prezzoAcquisto('556', 'GPU', 'GPU-VECCHIA'), null);
+vm.runInContext(`
+  processedOrdersCache.MANUAL_123 = {orderIdFlip: 'PC laboratorio'};
+  processedOrdersCache.MANUAL_456 = {order_id_flip: 'PC sala montaggio'};
+`, sandbox);
+assert.equal(A.nomeOrdineScrivania('MANUAL_123', null), 'PC laboratorio');
+assert.equal(A.nomeOrdineScrivania('MANUAL_456', dati), 'PC sala montaggio');
+assert.equal(A.nomeOrdineScrivania('556.2', dati), '#9002');
 // proposte: la scheda video cambia con quella scelta oggi; l'alimentatore a magazzino resta
 const righeProva = [
   { tipo: 'GPU', ean: 'GPU-VECCHIA', fornitore: 'OMEGA', nome: 'Vecchia', costo: 350, fonte: 'stima' },

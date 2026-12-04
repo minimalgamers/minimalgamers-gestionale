@@ -3836,7 +3836,7 @@ async function loadManualOrderComponents(orderId) {
             <div class="component-row" data-order-id="${orderId}" data-component-type="${componentType}" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; transition: background 0.3s;">
                 <div style="flex: 1; overflow: hidden; display: flex; align-items: center; flex-wrap: nowrap;">
                     <strong style="color: #5dade2; font-size: 0.9em; white-space: nowrap;">${componentType}:</strong>
-                    <span data-order-id="${orderId}" data-component-type="${componentType}" data-original-value="${escapeComponentMarkup(componentEan)}" data-ean="${escapeComponentMarkup(componentEan)}" class="component-name-display" title="EAN: ${escapeComponentMarkup(componentEan)}" style="color: rgba(255,255,255,0.95); padding: 2px 4px; font-size: 0.88em; font-weight: 600; margin-left: 8px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Caricamento...</span>
+                    <span data-order-id="${orderId}" data-component-type="${componentType}" data-original-value="${escapeComponentMarkup(componentEan)}" data-ean="${escapeComponentMarkup(componentEan)}" class="component-name-display" title="EAN: ${escapeComponentMarkup(componentEan)}" style="color: rgba(255,255,255,0.95); padding: 2px 4px; font-size: 0.88em; font-weight: 600; margin-left: 8px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeComponentMarkup(componentName)}</span>
                 </div>
                 <span class="supplier-badge-clickable" data-order-id="${orderId}" data-component-type="${componentType}" data-supplier="${escapeComponentMarkup(supplier)}" style="background: ${supplier ? supplierColor + '33' : 'rgba(149,165,166,0.2)'}; color: ${supplier ? supplierColor : '#95a5a6'}; padding: 2px 4px; border-radius: 4px; font-size: 0.75em; font-weight: 600; border: 1px solid ${supplier ? supplierColor + '66' : 'rgba(149,165,166,0.4)'}; min-width: 28px; text-align: center; display: inline-block; flex-shrink: 0; cursor: pointer;">${supplier ? escapeComponentMarkup(getSupplierAbbreviation(supplier)) : '--'}</span>
             </div>
@@ -3846,10 +3846,8 @@ async function loadManualOrderComponents(orderId) {
     componentsContainer.innerHTML = html;
     
     
+    window.AccoppiamentoAuto?.decora(orderId, { configKey: 'MANUALE' });
     await loadProductNamesForEANs(orderId);
-    if (window.AccoppiamentoAuto?.prezzoVendita(orderId)) {
-        window.AccoppiamentoAuto.decora(orderId, { configKey: 'MANUALE' });
-    }
 }
 
 

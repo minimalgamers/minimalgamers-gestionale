@@ -2152,6 +2152,7 @@
             });
             if (congelato && extra > 0 && !custom.length) custom.push({id:'CONFERMATI',name:'Extra personalizzati già confermati',costo:extra,locked:true});
             window.MGOrderGlass.mount(el,{orderId,conti,auto,vendita,venditaManualeMancante,modificaVendita:ordineManuale,cliente,costo,nMancanti,utile:u,obiettivo:obiettivoConto,
+                inventra: !!scrivaniaAttiva() && typeof processedOrdersCache !== 'undefined' && !!processedOrdersCache[orderId],
                 extraLista:extraLista.map(x=>({...x,locked:!!congelato})),custom,montaggio,servizi:serviziLista,generato:dati?.generato,listini:dati?.listini,
                 paidTypes:[...scelteUpgradeMontaggio(auto).keys()],
                 proposte:vendita && dati?.politica_acquisto==='cpu-tutti-primari-v2' ? proposteOrdine(dati,orderId,conti.righe) : [],

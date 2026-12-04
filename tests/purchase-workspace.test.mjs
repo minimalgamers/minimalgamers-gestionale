@@ -232,3 +232,30 @@ test('la sostituzione a mano mostra il nome esatto in Acquisti anche senza SKU e
     assert.equal(r.righe[0].daConfermare,true);
     assert.match(app.htmlAcquistiAttivi(r,r.righe,'verifica','fornitori'),/MSI MAG X870 Tomahawk WiFi[\s\S]*Modifica prodotto/);
 });
+
+test('il 9800X3D scelto dal Buyer Desk rimane sotto il suo fornitore anche se il piano ricalcolato propone OMEGA',()=>{
+    const {app,context}=setup();
+    const name='AMD Ryzen 7 9800X3D Box';
+    const action={id:48,type:'CPU',ean:'PROAMDRYZ0323',name,supplier:'ACTION',quantity:1,price:null};
+    const ordine=desk([action]);
+    ordine.customProperties._scelte_acquisto_gestionale={buyer:{tipo:'CPU',ean:action.ean,fornitore:action.supplier,
+        componentId:action.id,quantita:1,descrizione:name,fonte:'buyer_desk',esplicita:true}};
+    context.processedOrdersCache['4951']=ordine;
+    const now=new Date().toISOString();
+    const actionQuote={codice:action.ean,descrizione:name,fornitore:action.supplier,costo_unitario:325.54,stock:2,ordinabile:true};
+    const cpu={tipo:'CPU',scelta_esplicita:true,componente_gestionale_id:action.id,
+        manuale:{codice:action.ean,fornitore:action.supplier,quantita:1},
+        auto:{codice:'100-100001084WOF',descrizione:name,fornitore:'OMEGA',costo:323.20,quantita:1,stock:3,ordinabile:true}};
+    const dati={listini:now,offerte_ordinabili:[actionQuote],ordini:{4951:{pc:[{quantita:1,pezzi:[cpu]}]}}};
+    const riga={tipo:'CPU',ean:action.ean,fornitore:action.supplier,quantita:1};
+    const scheda={id:'4951',nome:'#4951MSI',foglio:1,salvati:[action],righe:[riga]};
+    const prima=app.daOrdinare(dati,[scheda],{});
+    assert.equal(prima.righe[0].fornitore,'ACTION');
+    assert.equal(prima.righe[0].codice,'PROAMDRYZ0323');
+    assert.equal(prima.righe[0].daApplicare,false);
+    assert.equal(prima.righe[0].costo,325.54);
+    assert.equal(app.proposteOrdine(dati,'4951',[riga]).length,0);
+    const senzaListino=app.daOrdinare({...dati,offerte_ordinabili:[]},[scheda],{});
+    assert.equal(senzaListino.righe[0].fornitore,'ACTION');
+    assert.equal(senzaListino.righe[0].daConfermare,true);
+});

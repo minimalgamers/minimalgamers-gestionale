@@ -1147,22 +1147,35 @@ async function dbGetCommercialComponent(tipo, codice, fornitore) {
         HDD:['HDD'], PSU:['Alimentatore',true], MOBO:['Scheda_Madre',true],
         CASE:['Case_PC',true,'colore'], COOLER:['Dissipatore',true,'colore']
     }[tipo];
-    if (!config || !/^[A-Z0-9._+\/-]{2,80}$/i.test(codice || '')) return null;
-    const [table, scoped, color] = config;
+    if (!/^[A-Z0-9._+\/-]{2,80}$/i.test(codice || '')) return null;
+    const [table, scoped, color] = config || [];
     const supplier = String(fornitore || '').trim().toUpperCase();
-    if (scoped && !supplier || !scoped && /^\d{1,7}$/.test(codice)) return null;
-    const key = JSON.stringify([table,codice,supplier]);
+    const gtin = /^(?:\d{8}|\d{12,14})$/.test(codice) && [...codice].reverse()
+        .reduce((sum,digit,index) => sum + Number(digit) * (index % 2 === 0 ? 1 : 3),0) % 10 === 0;
+    const key = JSON.stringify([tipo,codice,supplier]);
     if (!commercialCatalog.has(key)) {
         commercialCatalog.set(key, (async () => {
-            let query = supabase.from(table).select(color ? 'nome,' + color : 'nome').eq('ean',codice);
-            if (scoped) query = query.eq('fornitore',supplier);
-            const {data,error} = await query.limit(16);
+            const M = window.MontaggioExport;
+            if (table && (scoped ? supplier || gtin : !/^\d{1,7}$/.test(codice))) {
+                let query = supabase.from(table).select(color ? 'nome,' + color : 'nome').eq('ean',codice);
+                if (scoped && supplier && !gtin) query = query.eq('fornitore',supplier);
+                const {data,error} = await query.limit(16);
+                if (error) throw error;
+                const labels = new Map((data || []).filter(r=>M?.nomeCommerciale?.(r.nome,codice)).map(r=>[
+                    JSON.stringify([r.nome.trim().toUpperCase(),String(r[color] || '').trim().toUpperCase()]),
+                    {nome:r.nome,colore:r[color]}
+                ]));
+                if (labels.size === 1 && data.length < 16) return labels.values().next().value;
+            }
+            if (!supplier && !gtin) return null;
+            let history = supabase.from('processed_order_components')
+                .select('product_name').eq('component_type',tipo).eq('ean',codice).not('product_name','is',null);
+            if (!gtin) history = history.eq('supplier',supplier);
+            const {data,error} = await history.limit(500);
             if (error) throw error;
-            const labels = new Map((data || []).filter(r=>r.nome?.trim()).map(r=>[
-                JSON.stringify([r.nome.trim().toUpperCase(),String(r[color] || '').trim().toUpperCase()]),
-                {nome:r.nome,colore:r[color]}
-            ]));
-            return labels.size === 1 ? labels.values().next().value : null;
+            const names = new Map((data || []).map(r=>M?.nomeCommerciale?.(r.product_name,codice))
+                .filter(Boolean).map(nome=>[nome.toUpperCase(),nome]));
+            return names.size === 1 && data.length < 500 ? {nome:names.values().next().value} : null;
         })().catch(() => { commercialCatalog.delete(key); return null; }));
     }
     return commercialCatalog.get(key);

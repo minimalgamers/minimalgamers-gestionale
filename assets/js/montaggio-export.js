@@ -113,11 +113,33 @@
     function nomeCommerciale(nome, codice) {
         const n = descrizioneHardware(nome).replace(/\s+\(EAN\s*[:#]?\s*\d{8,14}\)\s*$/i, '').trim();
         if (!n || /^(?:n\/?d|generico|da verificare|sconosciuto|[-—]+)$/i.test(n)) return '';
+        if (/^(?:SKU|EAN|GTIN|MPN|CODICE)\s*[:#]?\s*\S+$/i.test(n)) return '';
         if (/^(?:case\s+atx|dissipatore(?:\s+a\s+liquido)?)(?:\s*[:—-]|\s*(?:\d+\s*mm|black|white|nero|bianco)\b|$)/i.test(n)) return '';
         return !/\s/.test(n) && (key(n) === key(codice) || /\d/.test(n)) ? '' : n;
     }
+    const nomiVerificati = {
+        'PSU:ABACO:SAMAB850BK': 'SAMA B850 850 W 80 Plus Bronze',
+        'COOLER:ABACO:DPAG300G2': 'DeepCool AG300 G2',
+        'MOBO:OMEGA:90-MXBMS0-A0UAYZ': 'ASRock B650M-H/M.2+',
+        'GPU:OMEGA:VCG507012TFXPB1': 'PNY GeForce RTX 5070 Triple Fan 12 GB',
+        'MOBO:OMEGA:90-MXBDJ0-A0UAYZ': 'ASRock B550M-HDV',
+        'GPU:OMEGA:NE75060019P1-GB2063D': 'Palit GeForce RTX 5060 Dual'
+    };
+    function nomeCommercialeVerificato(tipo, fornitore, codice) {
+        return nomiVerificati[[tipo,fornitore,codice].map(v=>String(v || '').trim().toUpperCase()).join(':')] || '';
+    }
+    function specificaComponente(tipo, riferimento) {
+        if (tipo === 'GPU' && /^(?:GPU\s+)?INTEGRAT[AO]$/i.test(riferimento || '')) return 'Grafica integrata';
+        if (tipo === 'CASE' && /^CASE\s+ATX\b/i.test(riferimento || '')) return 'Case ATX · modello da definire';
+        if (/^(?:COOLER|DISSIPATORE)$/.test(tipo) && /^DISSIPATORE\b/i.test(riferimento || '')) {
+            const mm = riferimento.match(/\b(120|140|240|280|360|420)\s*MM\b/i)?.[1];
+            if (mm) return `Dissipatore a liquido ${mm} mm · modello da definire`;
+        }
+        return '';
+    }
     function coloreCommerciale(tipo, nome, codice, scelta) {
         const t = categoria(tipo);
+        if (t === 'PSU' && /^SAMAB850BK$/i.test(codice || '') && /^SAMA B850\b/i.test(nome || '')) return 'Nero';
         const colori = [
             [/\b(?:bianc[oa]|white|snow)\b/i,'Bianco'], [/\b(?:ner[oa]|black)\b/i,'Nero'],
             [/\b(?:rosa|pink)\b/i,'Rosa'], [/\b(?:ross[oa]|red)\b/i,'Rosso'],
@@ -230,7 +252,7 @@
         return String(testo || '').replace(/[^\x00-\xFF\u20AC\u2013\u2014\u2018\u2019\u201C\u201D\u2022]/g,
             c => ({'ł':'l','Ł':'L','×':'x'}[c] || c.normalize('NFKD').replace(/[\u0300-\u036f]/g,'')));
     }
-    const api = { extraOrdine, testoPdf, categoria, categoriaVoce, codiceNonRisolto, colore, coloreCase, nomeColore, descrizioneCase, descrizioneVentole, descrizioneHardware, nomeCommerciale, coloreCommerciale, descrizioneExtra, distinta, rigaPc, monitorIncluso, base, software };
+    const api = { extraOrdine, testoPdf, categoria, categoriaVoce, codiceNonRisolto, colore, coloreCase, nomeColore, descrizioneCase, descrizioneVentole, descrizioneHardware, nomeCommerciale, nomeCommercialeVerificato, specificaComponente, coloreCommerciale, descrizioneExtra, distinta, rigaPc, monitorIncluso, base, software };
     if (typeof window !== 'undefined') window.MontaggioExport = api;
     if (typeof module !== 'undefined') module.exports = api;
 })();

@@ -2049,7 +2049,7 @@
                 nomeCaseBase || stessoCodice(vStesso && vStesso.manuale) || stessoCodice(pRiga && pRiga.manuale) ||
                 (sch && sch.descrizione) || (delCodice && delCodice.descrizione) || (salvatoRiga && salvatoRiga.name) || man.nome;
             const M = window.MontaggioExport;
-            const nomeCommerciale = [descrizione, salvatoRiga?.name, man.nome, man.ean]
+            const nomeCommerciale = M?.nomeCommercialeVerificato?.(tipo, man.fornitore, man.ean) || [descrizione, salvatoRiga?.name, man.nome, man.ean]
                 .map(nome => M?.nomeCommerciale?.(nome, man.ean)).find(Boolean);
             const sceltaColore = proprietaOrdine(orderId)._colori_componenti?.[tipo];
             const coloreSalvato = sceltaColore && String(sceltaColore.codice || '').trim().toUpperCase() === String(man.ean || '').trim().toUpperCase()
@@ -3162,7 +3162,7 @@
             return `<div class="acc-fin-ordine"><label><input type="checkbox" data-ordine="${esc(id)}" ${conti.nMancantiExtra || incompatibili.length ? 'disabled' : 'checked'}> <b>${esc(nome)}</b></label>` +
                 (conti.nMancantiExtra ? '<p>Completa prima i costi delle opzioni e degli upgrade nella scheda.</p>' : '') +
                 incompatibili.map(m => `<p>${esc(m)} Correggi il componente nella distinta prima di confermare.</p>`).join('') +
-                conti.righe.map((r, i) => `<div class="acc-fin-riga"><span><b>${esc(r.tipo)}</b>: ${esc(r.fornitore || '')} ${esc(r.nomeCommerciale || 'Nome commerciale da verificare')}${r.quantita > 1 ? ` ×${esc(r.quantita)}` : ''}` +
+                conti.righe.map((r, i) => `<div class="acc-fin-riga"><span><b>${esc(r.tipo)}</b>: ${esc(r.fornitore || '')} ${esc(r.nomeCommerciale || window.MontaggioExport?.specificaComponente?.(r.tipo,r.ean) || 'Nome commerciale da verificare')}${r.quantita > 1 ? ` ×${esc(r.quantita)}` : ''}` +
                     `${r.coloreProdotto || r.ean ? ` <small>${[r.coloreProdotto ? 'Colore: ' + r.coloreProdotto : '', r.ean].filter(Boolean).map(esc).join(' · ')}</small>` : ''}` +
                     `${['stima','altro','budget','riferimento_altro','riferimento_excel'].includes(r.fonte) ? ' <small class="acc-incompleto">≈ riferimento: conferma il prezzo effettivamente pagato al fornitore di questa riga</small>' : ''}</span>` +
                     `<span><input type="text" inputmode="decimal" class="acc-prezzo" data-ordine="${esc(id)}" data-i="${i}" value="${prezzoConferma(r)}"${r.acquistato?.stato === 'pagato' ? ' readonly' : ''}> €</span></div>`).join('') +

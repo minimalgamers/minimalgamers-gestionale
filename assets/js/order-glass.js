@@ -46,7 +46,7 @@
             const p=(input.proposte || []).find(p=>p.tipo===r.tipo && key(p.da.ean)===key(r.ean) && key(p.da.fornitore)===key(r.fornitore));
             if (!p || p.a?.ordinabile!==true || p.a?.daConfermare || !Number.isFinite(p.a?.costo) || p.a.costo<0) return r;
             used.push(p);
-            return {...r,ean:p.a.codice,fornitore:p.a.fornitore,descrizione:p.a.descrizione,costo:p.a.costo,fonte:'listino',
+            return {...r,ean:p.a.codice,fornitore:p.a.fornitore,descrizione:p.a.descrizione,nomeCommerciale:undefined,coloreProdotto:undefined,costo:p.a.costo,fonte:'listino',
                 verificaDisponibilita:null,offertaAlternativa:null,salvato:r,proposto:true};
         });
         if (!used.length) return input;
@@ -80,7 +80,12 @@
             quantita:1,extra:true,state:input.auto?.solo_contabile?'Upgrade della build spedita':'Da montare · upgrade pagato',delta:null,ref:null}));
         const services = (input.servizi || []).map(x => ({...x,kind:'service',tipo:'SERVIZIO',title:x.nome || x.testo || x.descrizione || 'Montaggio / spedizione',
             state:'Previsto',delta:null,ref:null,locked:true}));
-        return [...hardware,...extras,...custom,...upgrades,...services];
+        const M = typeof window !== 'undefined' ? window.MontaggioExport : null;
+        return [...hardware,...extras,...custom,...upgrades,...services].map(r => {
+            if (!M?.nomeCommerciale || r.kind === 'service') return r;
+            const title = r.nomeCommerciale || M.nomeCommerciale(r.title,r.ean) || 'Nome commerciale da verificare';
+            return {...r,title,coloreProdotto:r.coloreProdotto || M.coloreCommerciale(r.tipo,title,r.ean)};
+        });
     }
 
     function render(input) {
@@ -105,7 +110,7 @@
             const costLabel=referenceCost(r) ? referenceLabel(r)+'; '+(r.riferimento?.nota || '') : ['acquistato','magazzino'].includes(r.fonte) ? 'Prezzo pagato / prelevato' : 'Costo netto della riga';
             return `<tr class="mg-ledger-row${r.delta > .01 ? ' mg-price-up' : ''}"><td data-label="Tipo"><b>${esc(r.labelTipo || r.tipo)}</b></td>` +
                 `<td class="mg-ledger-product" data-label="Componente"><strong>${esc(r.title)}</strong>` +
-                `<small>${q>1 ? `${q} pezzi · ` : ''}${esc(r.ean || '')}${r.kind==='extra' || r.kind==='custom' ? ' · Extra' : ''}${r.customerPaid ? ' · Upgrade pagato dal cliente' : ''}</small>` +
+                `<small>${q>1 ? `${q} pezzi · ` : ''}${r.coloreProdotto ? esc('Colore: ' + r.coloreProdotto) + ' · ' : ''}${esc(r.ean || '')}${r.kind==='extra' || r.kind==='custom' ? ' · Extra' : ''}${r.customerPaid ? ' · Upgrade pagato dal cliente' : ''}</small>` +
                 (r.proposto ? `<small>Salvato: ${esc(r.salvato.fornitore)} · ${esc(r.salvato.nome || r.salvato.descrizione || r.salvato.ean)} · ${money(r.salvato.costo)}. Cambio non ancora applicato.</small>` : '') +
                 (r.replaced ? '<small class="mg-ledger-alert">Sostituito dall’upgrade: non montare. Costo precedente conservato.</small>' : '') +
                 (r.verificaDisponibilita ? `<small class="mg-ledger-alert">${esc(r.verificaDisponibilita.testo)}</small>` : '') +

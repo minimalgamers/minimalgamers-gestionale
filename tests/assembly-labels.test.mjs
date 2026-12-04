@@ -97,6 +97,12 @@ test('colore dalla sola riga PC: OPZIONI DeepCool e monitor MSI non oscurano CAS
 test('rosa e ambigui: colore esplicito del case, mai GPU/MOBO usate per dedurlo',()=>{
     const {M}=env();
     assert.equal(M.coloreCase([{type:'CASE',name:'THERMALTAKE VIEW 380 PINK'}]),'PINK');
+    assert.equal(M.nomeCommerciale('GEHY-035','GEHY-035'),'');
+    assert.equal(M.nomeCommerciale('HYTE Y70 Touch Infinite Panda','GEHY-035'),'HYTE Y70 Touch Infinite Panda');
+    assert.equal(M.coloreCommerciale('CASE','HYTE Y70 Touch Infinite Panda','GEHY-035'),'Bianco e nero');
+    assert.equal(M.coloreCommerciale('COOLER','Example Hydro 360','AIO-360','WHITE'),'Bianco');
+    assert.equal(M.coloreCommerciale('SSD','WD Black SN850X','SSD-1'),'');
+    assert.equal(M.coloreCommerciale('GPU','PowerColor Red Devil Radeon RX 9070 XT','GPU-1'),'');
     assert.equal(M.nomeColore('PINK'),'ROSA (PINK)');
     assert.equal(M.colore('WHITE o BLACK'),'');assert.equal(M.colore('PINK o WHITE'),'');
     assert.equal(M.coloreCase([{type:'GPU',name:'WHITE'},{type:'MOBO',name:'BLACK'}]),'');

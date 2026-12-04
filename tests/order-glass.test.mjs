@@ -98,7 +98,7 @@ test('incomplete totals cannot show healthy profit or a spending allowance',()=>
 });
 
 test('a manual order without a sale total still shows costs and actions without inventing a profit',()=>{
- const i=input();i.vendita=null;i.venditaManualeMancante=true;i.utile=null;i.conti.righe[0].componentId=33;
+ const i=input();i.vendita=null;i.venditaManualeMancante=true;i.modificaVendita=true;i.utile=null;i.conti.righe[0].componentId=33;
  const view=G.render(i);
  assert.equal(view.state,'unknown');
  assert.equal(view.label,'Prezzo di vendita mancante');
@@ -107,7 +107,11 @@ test('a manual order without a sale total still shows costs and actions without 
  assert.match(view.html,/Modifica a mano/);
  assert.match(view.html,/aria-label="Modifica costo GPU"/);
  assert.match(view.html,/Personalizzazione XYZ/);
+ assert.match(view.html,/data-glass-sale>Inserisci totale vendita/);
  assert.doesNotMatch(view.html,/In pareggio|Positivo|Limiti di spesa/);
+ assert.doesNotMatch(G.render(input()).html,/data-glass-sale/);
+ i.vendita={totale:0,manuale:true};i.venditaManualeMancante=false;
+ assert.match(G.render(i).html,/data-glass-sale>Modifica totale vendita/);
 });
 
 test('reference needs matching identity and quantity; current Excel cannot become historical cost',()=>{

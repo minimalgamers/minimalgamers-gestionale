@@ -184,6 +184,11 @@ async function collectOrdersForExport({ verificaPagamenti = false } = {}) {
                 descrizione = window.normalizeDisplayName(compType, descrizione, ['WHITE', 'BLACK'].includes(pdfCaseColor) ? pdfCaseColor : '');
             }
 
+            const commerciale = M.nomeCommerciale?.(descrizione,ean);
+            if (commerciale === 'DeepCool AG300 G2') {
+                const colore = M.coloreCommerciale?.(compType,descrizione,ean);
+                descrizione = commerciale + (colore ? ' · ' + colore : '');
+            }
             const testo = (descrizione && descrizione.trim()) ? descrizione.trim() : (ean ? String(ean).trim() : '');
             if (testo) pushLine(testo, compType);
         }

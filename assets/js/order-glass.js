@@ -158,18 +158,6 @@
         const summary=document.createElement('summary');summary.textContent='Conto completo, verifiche, fonti e storico';details.appendChild(summary);
         while(el.firstChild) details.appendChild(el.firstChild);
         const section=document.createElement('div');section.innerHTML=view.html;
-        if (input.inventra && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$/.test(String(input.orderId))) {
-            const actions = document.createElement('div');
-            actions.className = 'mg-glass-actions';
-            const link = document.createElement('a');
-            link.className = 'mg-inventra-link';
-            link.href = 'https://inventra.minimalgamers.it/#collega-ordine=' + encodeURIComponent(input.orderId);
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            link.textContent = 'Invia a INVENTRA';
-            actions.appendChild(link);
-            section.prepend(actions);
-        }
         el.appendChild(section);el.appendChild(details);card?.classList.add('mg-glass-order');
         const get=b=>{const r=view.list[Number(b.dataset.glassChange ?? b.dataset.glassCost)];return r.salvato || r;};
         section.querySelectorAll('[data-glass-change]').forEach(b=>b.onclick=()=>actions.change(get(b)));

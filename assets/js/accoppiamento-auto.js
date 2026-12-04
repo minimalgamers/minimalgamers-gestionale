@@ -805,6 +805,66 @@
         return Number.isFinite(correzione?.unitario) ? correzione.unitario :
             Number.isFinite(voce?.costo) ? tonda(voce.costo / Math.max(1, Number(voce.quantita) || 1)) : '';
     }
+
+    function apriTotaleVenditaManuale(orderId, pulsante) {
+        const db = window.SupabaseDB;
+        if (!db?.saveManualSale) {
+            avvisa('Salvataggio del totale non disponibile. Ricarica il gestionale.', 'error');
+            return;
+        }
+        const totaleAtteso = prezzoVendita(orderId)?.totale ?? null;
+        const valore = totaleAtteso == null ? '' : totaleAtteso.toFixed(2).replace('.', ',');
+        const titolo = totaleAtteso == null ? 'Inserisci totale vendita' : 'Modifica totale vendita';
+        const ov = document.createElement('div');
+        ov.className = 'acc-finestra';
+        ov.setAttribute('role','dialog');
+        ov.setAttribute('aria-modal','true');
+        ov.setAttribute('aria-label',titolo);
+        ov.innerHTML = `<form class="acc-finestra-box"><h3>${titolo}</h3><div class="acc-finestra-corpo">` +
+            `<label>Totale vendita PC (€ IVA inclusa)<input name="costo" inputmode="decimal" maxlength="24" value="${valore}" required></label>` +
+            '<p data-errore role="alert"></p></div>' +
+            '<div class="acc-finestra-bottoni"><button type="button" data-annulla>Annulla</button>' +
+            '<button type="submit" data-si>Salva totale vendita</button></div></form>';
+        document.body.appendChild(ov);
+        const campo = ov.querySelector('input');
+        const annulla = ov.querySelector('[data-annulla]');
+        const salva = ov.querySelector('[data-si]');
+        const errore = ov.querySelector('[data-errore]');
+        annulla.onclick = () => { ov.remove(); pulsante?.focus(); };
+        ov.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && !annulla.disabled) annulla.click();
+        });
+        ov.querySelector('form').addEventListener('submit',async e=>{
+            e.preventDefault();
+            if (salva.disabled) return;
+            const totale = numeroCosto(campo.value);
+            if (totale == null) {
+                errore.textContent = 'Inserisci un totale di vendita valido, per esempio 1.499,90.';
+                return;
+            }
+            campo.disabled = annulla.disabled = salva.disabled = true;
+            errore.textContent = '';
+            try {
+                const cp = await db.saveManualSale(orderId,{totale,totaleAtteso});
+                const ordine = typeof processedOrdersCache === 'undefined' ? null : processedOrdersCache[orderId];
+                if (ordine) ordine.customProperties = ordine.custom_properties = cp;
+            } catch (e) {
+                errore.textContent = e.message || 'Salvataggio non riuscito. Riprova.';
+                campo.disabled = annulla.disabled = salva.disabled = false;
+                return;
+            }
+            ov.remove();
+            try {
+                await aggiornaOrdine(orderId);
+                box(orderId)?.querySelector('[data-glass-sale]')?.focus();
+                avvisa('Totale di vendita salvato', 'success');
+            } catch (e) {
+                avvisa('Totale salvato. Ricarica la scheda per vedere l’utile aggiornato.', 'warning');
+            }
+        });
+        campo.focus();
+    }
+
     function pannelloCostiRiferimento(righe) {
         if (!righe.length) return '';
         return `<div class="acc-nota acc-costi-riferimento"><strong>Costi di riferimento già inclusi nel conto:</strong> ` +
@@ -2061,7 +2121,8 @@
         const costo = conti.man + extra + servizi + costoExtra + costoMontaggio;
         const avvisi = auto && auto.avvisi && auto.avvisi.length
             ? `<div class="acc-avvisi">⚠ ${auto.avvisi.map(esc).join('<br>⚠ ')}<br><small>L'ordine è stato comprato così: controlla la distinta prima di ordinare.</small></div>` : '';
-        const venditaManualeMancante = !vendita && String(orderId).startsWith('MANUAL_');
+        const ordineManuale = String(orderId).startsWith('MANUAL_');
+        const venditaManualeMancante = !vendita && ordineManuale;
         if (!vendita && !venditaManualeMancante) {
             el.className = 'acc-utile';
             el.innerHTML = rigaNonPagate(auto) + `<div class="riga"><span>Costo pezzi (manuale)</span><span class="forte">${eur(costo)}</span></div>` +
@@ -2090,7 +2151,7 @@
                 return {...it,costo:manuale ?? (Number.isFinite(n) && n>=0 ? n*q : null)};
             });
             if (congelato && extra > 0 && !custom.length) custom.push({id:'CONFERMATI',name:'Extra personalizzati già confermati',costo:extra,locked:true});
-            window.MGOrderGlass.mount(el,{orderId,conti,auto,vendita,venditaManualeMancante,cliente,costo,nMancanti,utile:u,obiettivo:obiettivoConto,
+            window.MGOrderGlass.mount(el,{orderId,conti,auto,vendita,venditaManualeMancante,modificaVendita:ordineManuale,cliente,costo,nMancanti,utile:u,obiettivo:obiettivoConto,
                 extraLista:extraLista.map(x=>({...x,locked:!!congelato})),custom,montaggio,servizi:serviziLista,generato:dati?.generato,listini:dati?.listini,
                 paidTypes:[...scelteUpgradeMontaggio(auto).keys()],
                 proposte:vendita && dati?.politica_acquisto==='cpu-tutti-primari-v2' ? proposteOrdine(dati,orderId,conti.righe) : [],
@@ -2099,6 +2160,7 @@
                     ...(riepilogoSpeditoMancante ? ['Riepilogo costi della scheda spedita non disponibile: utile da verificare.'] : []),
                     ...(erroreVoci ? ['Voci personalizzate non leggibili: ricarica prima di confermare acquisti.'] : [])]}, {
                 change:r=>apriCambioPezzo(orderId,r), cost:r=>apriCosto(orderId,r),
+                sale:pulsante=>apriTotaleVenditaManuale(orderId,pulsante),
                 manual:r=>apriModificaManuale(orderId,r).catch(e=>avvisa(e.message,'error')),
                 exclude:r=>escludiDallaScheda(orderId,r).catch(e=>avvisa(e.message,'error')),
                 purchase:r=>registraDallaScheda(orderId,r).catch(e=>avvisa(e.message,'error')),

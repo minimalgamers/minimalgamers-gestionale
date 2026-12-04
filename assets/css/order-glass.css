@@ -60,7 +60,8 @@ body.mg-ios #processed-container .mg-glass-order .acc-utile {margin:0!important;
 .mg-ledger .mg-ledger-alert {color:#9b3f12;}
 .mg-ledger-divider th {background:rgba(217,231,243,.35);font-size:11px;color:#536780;text-align:left;padding:7px;}
 .mg-purchase-state {font-size:11px;color:#a0541c;}.mg-purchase-state.paid {color:#166b43;}
-.mg-ledger-actions button,.mg-glass-actions button {font:inherit;background:rgba(255,255,255,.7);border:1px solid #b7cadb;border-radius:9px;color:#243c5c;cursor:pointer;min-height:34px;padding:6px 10px;}
+.mg-ledger-actions button,.mg-glass-actions button,.mg-glass-sale {font:inherit;background:rgba(255,255,255,.7);border:1px solid #b7cadb;border-radius:9px;color:#243c5c;cursor:pointer;min-height:34px;padding:6px 10px;}
+.mg-glass-sale {align-self:flex-start;font-size:12px;}
 .mg-ledger-actions button {font-size:11px;padding:5px 7px;margin:0 2px;vertical-align:middle;}
 .mg-ledger-actions button:has(img) {width:32px;padding:5px;}
 .mg-ledger-actions img {vertical-align:middle;}

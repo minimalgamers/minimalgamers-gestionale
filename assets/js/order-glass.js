@@ -132,7 +132,8 @@
         return {list, state, label, stale, input, html:`<section class="mg-glass-account" aria-label="Controllo costi ordine">` +
             `<div class="mg-glass-identity"><div><strong class="mg-glass-customer">${esc(input.cliente || '')}</strong><small>${input.vendita?.data ? 'Venduto il '+date(input.vendita.data) : ''}</small></div>` +
             `<div><small>Obiettivo utile SRL</small><strong>${money(target)}</strong></div></div>` +
-            `<div class="mg-glass-metrics"><div><small>Venduto al cliente</small><strong>${money(input.vendita?.totale)}</strong><span>${venditaMancante ? 'Totale non registrato' : input.vendita?.manuale ? 'Totale inserito nell’ordine' : 'Ricavo storico · upgrade inclusi'}${input.vendita?.iva_vendita ? ' · IVA '+Math.round(input.vendita.iva_vendita.aliquota*100)+'%' : ''}${input.vendita?.iva_vendita?.fonte==='confermata utente'?' confermata da te':''}</span></div>` +
+            `<div class="mg-glass-metrics"><div><small>Venduto al cliente</small><strong>${money(input.vendita?.totale)}</strong><span>${venditaMancante ? 'Totale non registrato' : input.vendita?.manuale ? 'Totale inserito nell’ordine' : 'Ricavo storico · upgrade inclusi'}${input.vendita?.iva_vendita ? ' · IVA '+Math.round(input.vendita.iva_vendita.aliquota*100)+'%' : ''}${input.vendita?.iva_vendita?.fonte==='confermata utente'?' confermata da te':''}</span>` +
+            (input.modificaVendita ? `<button type="button" class="mg-glass-sale" data-glass-sale>${venditaMancante ? 'Inserisci totale vendita' : 'Modifica totale vendita'}</button>` : '') + '</div>' +
             `<div><small>${input.piano?'Costo piano di acquisto':'Costo totale'}${complete?'':' noto · parziale'}</small><strong>${money(input.costo)}</strong><span>Netto · extra e servizi inclusi</span></div>` +
             `<div><small>${stale?'Stima con listini non aggiornati':'Utile SRL stimato'}</small><strong>${money(profit)}</strong><span>${input.conti.confermato ? 'Costi acquistati conservati' : 'Sul ricavo di questo ordine'}</span></div>` +
             `<div class="mg-glass-status ${state}" role="status"><b>${esc(status)}</b><small>${input.nMancanti ? input.nMancanti+' costi da completare' : venditaMancante ? 'L’utile richiede il totale di vendita' : unquoted ? unquoted+' riferimenti di costo · confermare prima dell’acquisto' : 'Conto completo nelle fonti in basso'}</small></div></div>` +
@@ -165,6 +166,8 @@
             actions.change({...r,ricerca:r.offertaAlternativa.mpn || r.offertaAlternativa.codice});
         });
         section.querySelectorAll('[data-glass-cost]').forEach(b=>b.onclick=()=>actions.cost(get(b)));
+        const sale=section.querySelector('[data-glass-sale]');
+        if (sale) sale.onclick=()=>actions.sale(sale);
         for (const action of ['manual','exclude','purchase'])
             section.querySelectorAll(`[data-glass-${action}]`).forEach(b=>b.onclick=()=>{
                 const r=view.list[Number(b.getAttribute(`data-glass-${action}`))];

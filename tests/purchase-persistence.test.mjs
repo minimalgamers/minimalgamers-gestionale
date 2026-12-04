@@ -44,6 +44,38 @@ function fixture(options={}) {
 }
 const plan=()=>({expected:{id:10,type:'SSD',ean:'OLD',supplier:'ACTION',quantity:1},replacement:{ean:'NEW',name:'New SSD',supplier:'OMEGA',quantity:1}});
 
+test('a saved manual order can insert and correct its gross sale without touching costs or purchases',async()=>{
+ const costs={'SSD|OLD|ACTION':{unitario:50,ambito:'ordine'}};
+ const snapshot={righe:[]};
+ const f=fixture({cp:{_costi_netti_gestionale:costs,_acquisto_confermato_gestionale:snapshot}});
+ const id=f.order.shopify_order_id='MANUAL_1';
+ const cp=await f.s.dbSaveManualSale(id,{totale:1499.90,totaleAtteso:null});
+ assert.equal(cp._vendita_manuale_gestionale.totale,1499.90);
+ await assert.rejects(()=>f.s.dbSaveManualSale(id,{totale:1599,totaleAtteso:null}),/totale è cambiato/);
+ const edit=await f.s.dbSaveManualSale(id,{totale:0,totaleAtteso:1499.90});
+ assert.equal(edit._vendita_manuale_gestionale.totale,0);
+ assert.equal(edit._vendita_manuale_gestionale.il,cp._vendita_manuale_gestionale.il);
+ assert.deepEqual(edit._costi_netti_gestionale,costs);
+ assert.deepEqual(edit._acquisto_confermato_gestionale,snapshot);
+ await f.s.dbSaveManualSale(id,{totale:0,totaleAtteso:1499.90});
+ assert.deepEqual(f.writes.map(w=>w.table),['processed_orders','processed_orders']);
+});
+
+test('manual sales reject invalid input, Shopify orders, finalized records and concurrent edits',async()=>{
+ const f=fixture();
+ await assert.rejects(()=>f.s.dbSaveManualSale('77-2',{totale:1500,totaleAtteso:null}),/solo per gli ordini manuali/);
+ const id=f.order.shopify_order_id='MANUAL_1';
+ await assert.rejects(()=>f.s.dbSaveManualSale(id,{totale:-1,totaleAtteso:null}),/totale di vendita valido/);
+ f.order.stato='finalizzati';
+ await assert.rejects(()=>f.s.dbSaveManualSale(id,{totale:1500,totaleAtteso:null}),/finalizzato/);
+ assert.equal(f.writes.length,0);
+ const raced=fixture({beforeWrite:({order})=>{order.updated_at='v2';order.custom_properties.note='updated in another tab';}});
+ raced.order.shopify_order_id=id;
+ await assert.rejects(()=>raced.s.dbSaveManualSale(id,{totale:1500,totaleAtteso:null}),/scheda è cambiata/);
+ assert.equal(raced.order.custom_properties._vendita_manuale_gestionale,undefined);
+ assert.equal(raced.order.custom_properties.note,'updated in another tab');
+});
+
 test('free-text replacement is persisted only on the selected component with its own supplier',async()=>{
  const f=fixture(),p=plan();
  p.source='manuale';p.foglio=2;p.replacement={ean:'SSD 2TB NVMe',name:'SSD 2TB NVMe acquistato su Amazon',supplier:'AMAZON',quantity:1};

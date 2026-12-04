@@ -616,6 +616,30 @@ function purchaseWriteTime(previous) {
     const parsed=Date.parse(previous || '');
     return new Date(Math.max(Date.now(),Number.isFinite(parsed)?parsed+1:0)).toISOString();
 }
+
+async function dbSaveManualSale(shopifyOrderId, {totale, totaleAtteso}) {
+    if (!String(shopifyOrderId).startsWith('MANUAL_')) throw new Error('Il totale si può modificare solo per gli ordini manuali');
+    const centesimi = Math.round(totale * 100);
+    if (!Number.isFinite(totale) || totale < 0 || !Number.isSafeInteger(centesimi))
+        throw new Error('Inserisci un totale di vendita valido');
+    const {order, cp} = await dbPurchaseOrder(shopifyOrderId);
+    if (cp._modifica_distinta_gestionale) throw new Error('Modifica distinta in corso. Riprova tra poco');
+    const precedente = cp._vendita_manuale_gestionale;
+    const totaleSalvato = Number.isFinite(precedente?.totale) && precedente.totale >= 0 ? precedente.totale : null;
+    if (totaleSalvato === centesimi / 100) return cp;
+    if (totaleSalvato !== totaleAtteso) throw new Error('Il totale è cambiato. Ricarica la scheda prima di modificarlo');
+    const aggiornato = purchaseWriteTime(order.updated_at);
+    const next = {...cp, _vendita_manuale_gestionale:{totale:centesimi / 100, il:precedente?.il || aggiornato}};
+    let update = supabase.from('processed_orders').update({custom_properties:next, updated_at:aggiornato}).eq('id',order.id)
+        .is('custom_properties->>_modifica_distinta_gestionale',null);
+    update = order.stato == null ? update.is('stato',null) : update.eq('stato',order.stato);
+    update = order.updated_at == null ? update.is('updated_at',null) : update.eq('updated_at',order.updated_at);
+    const saved = await update.select('id');
+    if (saved.error) throw saved.error;
+    if (saved.data?.length !== 1) throw new Error('La scheda è cambiata. Ricaricala prima di salvare il totale');
+    return next;
+}
+
 async function dbAcquireLegacyPurchaseIntent(shopifyOrderId, order, cp, intent) {
     if(cp._acquisto_confermato_gestionale || order.stato==='finalizzati')
         throw new Error('Acquisto o ordine finalizzato: storico protetto');
@@ -1502,6 +1526,7 @@ window.SupabaseDB = {
     setProcurementExclusion: dbSetProcurementExclusion,
     reconcileOrderAccessories: dbReconcileOrderAccessories,
     saveOrderCost: dbSaveOrderCost,
+    saveManualSale: dbSaveManualSale,
     getProductCostCorrections: dbGetProductCostCorrections,
     getProductReplacements: dbGetProductReplacements,
     saveProductReplacement: dbSaveProductReplacement,

@@ -238,10 +238,14 @@ const currentPart={...stalePart,scelta_esplicita:true,componente_gestionale_id:3
   manuale:{codice:'ARC-B570',fornitore:'ACTION',quantita:1},
   auto:{...offer('B570-OTHER-SKU','ABACO',185),descrizione:'Intel Arc B570 10GB'}};
 const newArtifact={ordini:{'905':{pc:[{quantita:2,pezzi:[currentPart]}]}}};
-assert.equal(A.pianoRispettaSceltaEsplicita('905.2',chosenCard.righe[0],currentPart),true);
+assert.equal(A.pianoRispettaSceltaEsplicita('905.2',chosenCard.righe[0],currentPart),false);
 const cheaper=J(A.daOrdinare(newArtifact,[chosenCard],{}));
-assert.equal(cheaper.righe[0].codice,'B570-OTHER-SKU');assert.equal(cheaper.righe[0].daApplicare,true);
+assert.equal(cheaper.righe[0].codice,'ARC-B570');assert.equal(cheaper.righe[0].fornitore,'ACTION');
+assert.equal(cheaper.righe[0].daApplicare,false);
 assert.equal(cheaper.righe[0].pezzi[0].ean,'ARC-B570');
+assert.deepEqual(J(A.proposteOrdine(newArtifact,'905.2',chosenCard.righe)),[]);
+const sameReference={...currentPart,auto:offer('ARC-B570','ACTION',189)};
+assert.equal(A.pianoRispettaSceltaEsplicita('905.2',chosenCard.righe[0],sameReference),true);
 // Metadata from an unsuccessful concurrent update is ignored unless it matches the actual saved row.
 sandbox.processedOrdersCache['905.2'].customProperties={_scelte_acquisto_gestionale:{test:{...explicit,ean:'OTHER'}}};
 assert.equal(A.sceltaEsplicitaAcquisto('905.2',chosenCard.righe[0]),null);

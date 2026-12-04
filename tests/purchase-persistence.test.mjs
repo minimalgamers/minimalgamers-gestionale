@@ -55,6 +55,48 @@ test('free-text replacement is persisted only on the selected component with its
  assert.equal(manual[0].fonte,'manuale');
 });
 const exclusion=()=>({key:'77-2|SSD|OLD|ACTION|10',tipo:'SSD',ean:'OLD',fornitore:'ACTION',componentId:10,quantita:1,foglio:2,excluded:true});
+
+test('manual replacement commits the net price to the selected order, independently of purchase status',async()=>{
+ const f=fixture({cp:{_costi_netti_gestionale:{'SSD|SECOND|ACTION':{unitario:42}}}});
+ const p={...plan(),source:'manuale',foglio:2,costoOrdine:{chiave:'SSD|NEW|OMEGA',unitario:180}};
+ const out=await f.s.dbReplacePurchaseComponent('77-2',p);
+ assert.equal(out.component.name,'New SSD');
+ assert.equal(out.component.price,null);
+ assert.equal(out.customProperties._costi_netti_gestionale['SSD|NEW|OMEGA'].unitario,180);
+ assert.equal(out.customProperties._costi_netti_gestionale['SSD|NEW|OMEGA'].ambito,'ordine');
+ assert.equal(out.customProperties._costi_netti_gestionale['SSD|SECOND|ACTION'].unitario,42);
+ assert.equal(out.customProperties._acquisti_parziali_gestionale,undefined);
+ const v={...exclusion(),key:'77-2|SSD|NEW|OMEGA|10',ean:'NEW',fornitore:'OMEGA'};
+ const cp=await f.s.dbSetProcurementExclusion('77-2',v);
+ assert.equal(cp._costi_netti_gestionale['SSD|NEW|OMEGA'].unitario,180);
+ assert.equal(cp._esclusioni_acquisto_gestionale[v.key].escluso,true);
+ const edit={...p,expected:{...p.expected,ean:'NEW',supplier:'OMEGA'},chiaveAcquisto:v.key,
+  costoOrdine:{...p.costoOrdine,unitario:0}};
+ const corrected=await f.s.dbReplacePurchaseComponent('77-2',edit);
+ assert.equal(corrected.customProperties._costi_netti_gestionale['SSD|NEW|OMEGA'].unitario,0);
+ assert.equal(corrected.customProperties._esclusioni_acquisto_gestionale[v.key].escluso,true);
+});
+
+test('manual cost waits for completion of the exact replacement and recovers after an interrupted write',async()=>{
+ let interrupted=false;
+ const f=fixture({afterWrite:({table})=>{
+  if(table==='processed_order_components'&&!interrupted){interrupted=true;throw Error('Connessione interrotta');}
+ }});
+ const p={...plan(),source:'manuale',foglio:2,costoOrdine:{chiave:'SSD|NEW|OMEGA',unitario:180}};
+ await assert.rejects(()=>f.s.dbReplacePurchaseComponent('77-2',p),/Connessione interrotta/);
+ assert.equal(f.order.custom_properties._costi_netti_gestionale,undefined);
+ const recovered=await f.s.dbReplacePurchaseComponent('77-2',p);
+ assert.equal(recovered.customProperties._costi_netti_gestionale['SSD|NEW|OMEGA'].unitario,180);
+ assert.equal(f.writes.filter(w=>w.table==='processed_order_components').length,1);
+});
+
+test('invalid manual price details never modify the order or the component',async()=>{
+ for(const costoOrdine of [{chiave:'SSD|NEW|OMEGA',unitario:-1},{chiave:'SSD|OLD|ACTION',unitario:180}]){
+  const f=fixture();
+  await assert.rejects(()=>f.s.dbReplacePurchaseComponent('77-2',{...plan(),source:'manuale',foglio:2,costoOrdine}),/Costo non valido/);
+  assert.equal(f.writes.length,0);
+ }
+});
 test('replacement updates only the exact original row, persists assembly name and preserves prices/history',async()=>{
  const {s,rows,writes,order}=fixture();const result=await s.dbReplacePurchaseComponent('77-2',plan());
  assert.equal(result.component.id,10);assert.equal(rows[0].ean,'NEW');assert.equal(rows[0].product_name,'New SSD');

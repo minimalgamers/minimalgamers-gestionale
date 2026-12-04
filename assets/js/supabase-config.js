@@ -661,6 +661,12 @@ async function dbReleasePurchaseIntent(shopifyOrderId, token, completed = false)
     if (cp._modifica_distinta_gestionale?.token !== token) throw new Error('Stato sostituzione cambiato: ricarica la scheda');
     const next={...cp};delete next._modifica_distinta_gestionale;
     const intent = cp._modifica_distinta_gestionale;
+    if (completed && intent.costoOrdine) {
+        const {chiave, unitario} = intent.costoOrdine;
+        next._costi_netti_gestionale = {...cp._costi_netti_gestionale, [chiave]: {
+            unitario, ambito:'ordine', alias:[chiave], il:new Date().toISOString()
+        }};
+    }
     if (completed && intent.registrazione) {
         const p = intent.registrazione, r = intent.replacement, now = new Date().toISOString();
         const prior = cp._acquisti_parziali_gestionale?.[intent.componentId];
@@ -721,8 +727,20 @@ async function dbReplacePurchaseComponent(shopifyOrderId, plan) {
     if (plan.source === 'registro_acquisti' && !receipt) throw new Error('Registrazione acquisto mancante');
     const registrazione = receipt ? {...receipt, costo:Math.round(receipt.costo * 100) / 100,
         canale:String(receipt.canale || r.supplier).slice(0,150), riferimento:String(receipt.riferimento || '').slice(0,150)} : null;
+    const costo = plan.costoOrdine;
+    if (costo != null) {
+        const codice = String(r.ean).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^0+/, '');
+        const suffisso = `|${codice}|${String(r.supplier).toUpperCase().trim()}`;
+        if (plan.source !== 'manuale' || e.id == null || ![1,2,3,4].includes(Number(plan.foglio)) ||
+            !Number.isFinite(costo.unitario) || costo.unitario < 0 || !codice ||
+            typeof costo.chiave !== 'string' || costo.chiave.split('|').length !== 3 || !costo.chiave.endsWith(suffisso) ||
+            Number(r.quantity || e.quantity || 1) !== Number(e.quantity || 1))
+            throw new Error('Costo non valido per la distinta selezionata');
+    }
+    const costoOrdine = costo == null ? null : {chiave:costo.chiave, unitario:Math.round(costo.unitario * 100) / 100};
     const identity = [e.id??null,e.type,e.ean,e.supplier||'',Number(e.quantity||1),r.ean,r.supplier,Number(r.quantity||e.quantity||1),r.name,plan.source||'buyer_desk'];
     if (registrazione) identity.push(Number(plan.foglio),registrazione);
+    if (costoOrdine) identity.push(Number(plan.foglio),costoOrdine);
     const intentKey=JSON.stringify(identity);
     const recovered=await dbRecoverCompletedPurchaseIntent(shopifyOrderId);
     if(recovered?.key===intentKey)return {component:recovered.component,customProperties:recovered.customProperties};
@@ -763,7 +781,8 @@ async function dbReplacePurchaseComponent(shopifyOrderId, plan) {
         throw new Error('Pezzo già ordinato o pagato: componente protetto');
     if (receipt && !prior && receipt.precedente) throw new Error('Acquisto cambiato: ricarica il registro');
     const esclusione = (['allocation_plan','manuale'].includes(plan.source) || receipt) && cp._esclusioni_acquisto_gestionale?.[plan.chiaveAcquisto];
-    if ((esclusione?.escluso || esclusione?.excluded) && !esclusione.personalizzato && esclusione.componentId != null &&
+    const soloCosto = costoOrdine && old.ean === r.ean && old.supplier === r.supplier && old.product_name === r.name;
+    if (!soloCosto && (esclusione?.escluso || esclusione?.excluded) && !esclusione.personalizzato && esclusione.componentId != null &&
         purchaseSameComponent(old, {id:esclusione.componentId,type:esclusione.tipo,ean:esclusione.ean,
             supplier:esclusione.fornitore,quantity:esclusione.quantita}))
         throw new Error('Componente escluso dagli acquisti: ricalcola il riepilogo');
@@ -789,6 +808,7 @@ async function dbReplacePurchaseComponent(shopifyOrderId, plan) {
             expected:{...e},replacement:{ean:String(r.ean),supplier:String(r.supplier),name:String(r.name),quantity:Number(r.quantity||e.quantity||1)},
             source:plan.source||'buyer_desk',il:new Date().toISOString()};
         if (registrazione) { intent.registrazione=registrazione; intent.originalName=old.product_name; }
+        if (costoOrdine) intent.costoOrdine=costoOrdine;
         customProperties._modifica_distinta_gestionale=intent;
         let metadata = supabase.from('processed_orders').update({custom_properties:customProperties,updated_at:purchaseWriteTime(order.updated_at)}).eq('id',order.id)
             .is('custom_properties->>_modifica_distinta_gestionale',null)

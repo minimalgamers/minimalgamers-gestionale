@@ -500,9 +500,11 @@
         const scelta = sceltaEsplicitaAcquisto(orderId,r,salvati);
         if (!scelta) return true;
         const m=p?.manuale;
+        const stessaReferenza = a => chiave(a?.codice) === chiave(scelta.ean) &&
+            String(a?.fornitore || '').toUpperCase().trim() === String(scelta.fornitore || '').toUpperCase().trim() &&
+            Number(a?.quantita || 1) === Number(scelta.quantita || 1);
         return p?.scelta_esplicita === true && String(p.componente_gestionale_id) === String(scelta.componentId) &&
-            chiave(m?.codice) === chiave(scelta.ean) && String(m?.fornitore || '').toUpperCase().trim() === String(scelta.fornitore || '').toUpperCase().trim() &&
-            Number(m?.quantita || 1) === Number(scelta.quantita || 1);
+            stessaReferenza(m) && stessaReferenza(p.auto);
     }
     const nomeSceltaManuale = scelta => scelta?.fonte === 'manuale' ? scelta.descrizione : '';
     const acquistoSnapshot = orderId => proprietaOrdine(orderId)._acquisto_confermato_gestionale || pcAutomatico(stato.dati,orderId)?.snapshot_acquisto || null;
@@ -5247,6 +5249,9 @@
             throw new Error('Pezzo già ordinato: usa lo storico acquisti');
         const plan = { expected: { id: c.id ?? null, type:c.type, ean:c.ean, supplier:c.supplier || '', quantity:Number(c.quantity) || 1 },
             replacement: { ean:d.codice, name:d.descrizione || d.codice, supplier:d.fornitore, quantity:Math.max(1,Number(d.quantita) || Number(c.quantity) || 1) }, source };
+        if (source === 'manuale' && d.costoUnitario != null) {
+            plan.costoOrdine = {chiave:chiaveCostoOrdine(c.type,d.codice,d.fornitore), unitario:d.costoUnitario};
+        }
         const ambito = ['allocation_plan','manuale'].includes(source) ? {foglio:p.foglio, chiaveAcquisto:p.chiaveAcquisto} : {};
         const result = await window.SupabaseDB.replacePurchaseComponent(String(p.id), {...plan,...ambito});
         if (!result?.component || chiave(result.component.ean) !== chiave(d.codice) ||
@@ -5254,6 +5259,11 @@
             Number(result.component.quantity || 1) !== plan.replacement.quantity ||
             source === 'manuale' && result.component.name !== d.descrizione)
             throw new Error('La sostituzione non risulta confermata dal database');
+        if (plan.costoOrdine) {
+            const costoSalvato = result.customProperties?.[K_COSTI_ORDINE]?.[plan.costoOrdine.chiave];
+            if (costoSalvato?.ambito !== 'ordine' || costoSalvato.unitario !== d.costoUnitario)
+                throw new Error('Il costo non risulta confermato dal database: ricarica la distinta');
+        }
         const lista = componentiSalvati(p.id), index = lista.indexOf(c);
         if (index >= 0) lista[index] = { ...c, ...result.component };
         if (result.customProperties && typeof processedOrdersCache !== 'undefined' && processedOrdersCache[p.id]) {
@@ -5351,22 +5361,45 @@
             `<label>Descrizione <input data-nome maxlength="240" value="${esc(r.descrizione || r.nome)}"></label>` +
             `<label>Fornitore <input data-fornitore maxlength="100" value="${esc(r.fornitore)}"></label>` +
             '<label>Codice del prodotto (facoltativo) <input data-codice maxlength="180"></label>' +
-            '<p>Nome e fornitore vengono aggiornati in Acquisti e nelle distinte selezionate.</p>' + elenco +
+            '<label>Prezzo pagato per pezzo (€) <input data-prezzo-pagato inputmode="decimal" maxlength="24"></label>' +
+            '<label>Importo inserito <select data-iva-pagato aria-label="Importo inserito"><option value="netto">IVA esclusa</option><option value="inclusa">IVA inclusa</option></select></label>' +
+            '<p>Il prezzo è facoltativo e aggiorna i conti delle sole distinte selezionate.</p><p data-netto-pagato role="status" hidden></p>' + elenco +
             '<p data-modifica-errore role="alert"></p>',
             'Salva modifica','Annulla', corpo=>{
+                const prezzo = corpo.querySelector('[data-prezzo-pagato]');
+                const iva = corpo.querySelector('[data-iva-pagato]');
+                const netto = corpo.querySelector('[data-netto-pagato]');
+                const errore = corpo.querySelector('[data-modifica-errore]');
+                const aggiornaNetto = () => {
+                    const unitario = nettoPagato(prezzo.value,iva.value === 'inclusa');
+                    netto.hidden = unitario == null;
+                    netto.textContent = unitario == null ? '' : `Costo netto nel conto: ${eur(unitario)} per pezzo.`;
+                    errore.textContent = '';
+                };
+                prezzo.addEventListener('input',aggiornaNetto);
+                iva.addEventListener('change',aggiornaNetto);
                 corpo.closest('.acc-finestra-box').querySelector('[data-si]').addEventListener('click', e=>{
-                    if (corpo.querySelector('[data-nome]').value.trim() && corpo.querySelector('[data-fornitore]').value.trim() &&
-                        (singola || corpo.querySelector('[data-modifica-pc]:checked'))) return;
+                    if (!corpo.querySelector('[data-nome]').value.trim() || !corpo.querySelector('[data-fornitore]').value.trim() ||
+                        (!singola && !corpo.querySelector('[data-modifica-pc]:checked'))) {
+                        errore.textContent = 'Inserisci descrizione e fornitore e seleziona almeno una distinta.';
+                    } else if (prezzo.value.trim() && nettoPagato(prezzo.value,iva.value === 'inclusa') == null) {
+                        errore.textContent = 'Inserisci un prezzo valido, per esempio 219,90.';
+                    } else return;
                     e.stopImmediatePropagation();
-                    corpo.querySelector('[data-modifica-errore]').textContent = 'Inserisci descrizione e fornitore e seleziona almeno una distinta.';
                 },true);
             });
         if (!box) return;
         const descrizione=box.querySelector('[data-nome]').value.trim();
         const fornitore=box.querySelector('[data-fornitore]').value.trim().toUpperCase();
-        const codice=box.querySelector('[data-codice]').value.trim() || descrizione.slice(0,180);
+        const codiceInserito=box.querySelector('[data-codice]').value.trim();
+        const costoUnitario=nettoPagato(box.querySelector('[data-prezzo-pagato]').value,box.querySelector('[data-iva-pagato]').value === 'inclusa');
         const scelti = singola ? candidati : [...box.querySelectorAll('[data-modifica-pc]:checked')].map(b=>candidati[Number(b.dataset.modificaPc)]);
-        return salvaCambiAcquisto(scelti.map(p=>({p,d:{codice,descrizione,fornitore,quantita:p.quantita}})),'manuale');
+        return salvaCambiAcquisto(scelti.map(p=>{
+            const salvato = componentiSalvati(p.id).find(c=>String(c.id) === String(p.componentId));
+            const stessoProdotto = salvato?.name === descrizione && String(salvato.supplier || '').toUpperCase().trim() === fornitore;
+            const codice = codiceInserito || (stessoProdotto ? p.ean : descrizione.slice(0,180));
+            return {p,d:{codice,descrizione,fornitore,quantita:p.quantita,costoUnitario}};
+        }),'manuale');
     }
 
     async function escludiDallaScheda(id,r) {

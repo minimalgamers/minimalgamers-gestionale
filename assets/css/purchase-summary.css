@@ -119,6 +119,10 @@ body.mg-ios #suppliers-container.acc-rf-layout .acc-rf-fasi button[aria-pressed=
 .acc-rf-fasi strong { color: var(--purchase-ink); font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums; }
 .acc-rf-dati { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 14px 0 0; color: var(--purchase-muted); }
 .acc-rf-dati strong { color: var(--purchase-ink); }
+.acc-rf-bozza { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+.acc-rf-bozza small { color: var(--purchase-muted); }
+button[data-rf-quantita] { cursor: pointer; border: 0; font: inherit; font-weight: 700; }
+button[data-rf-quantita]:focus-visible { outline: 2px solid #36568e; outline-offset: 3px; }
 .acc-rf-filtri { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 16px; }
 .acc-rf-filtri label { display: grid; gap: 5px; font-weight: 650; min-width: 0; }
 .acc-rf-filtri select {

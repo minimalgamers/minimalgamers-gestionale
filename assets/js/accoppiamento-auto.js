@@ -3704,9 +3704,10 @@
     // Pezzi da comprare per i PC di una scrivania. schede: [{ id, nome, confermato, righe: [{tipo, ean, fornitore, nome,
     // costo, fonte}] (le righe del riquadro dell'utile), salvati: componenti della scheda nel database, voci: voci
     // personalizzate [{name, value, supplier, ean}] }]. Ritorna le categorie con i loro fornitori e il totale per fornitore.
-    function daOrdinare(dati, schede, salvatiFissi) {
+    function daOrdinare(dati, schede, salvatiFissi, bozzaAcquisti) {
         const out = { pc: 0, esclusi: [], esclusioni: [], giaAcquistati: [], registrati: [], cambi: 0, senzaCosto: 0, totale: 0, prontoTotale: 0, pronti: 0, daApplicare: 0, pezzi: 0, categorie: [], fornitori: [], righe: [] };
-        const cat = {};                                          // CATEGORIA -> FORNITORE -> codice -> riga
+        out.bozzaAcquisti = bozzaAcquisti;
+        const cat = Object.create(null);                          // CATEGORIA -> FORNITORE -> codice -> riga
         const richiesti = new Map(), scelteSalvate = [];
         const riserva = (fornitore, codice, quantita) => {
             if (!codice || fornitoreVago(fornitore) || fornitore === 'MAGAZZINO') return;
@@ -3734,14 +3735,14 @@
         };
         const raggruppa = (categoria, x, ordine) => {
             const forn = fornitoreVago(x.fornitore) ? DA_SCEGLIERE : String(x.fornitore).toUpperCase().trim();
-            const c = cat[categoria] || (cat[categoria] = {});
-            const f = c[forn] || (c[forn] = {});
-            const k = (testoStockAcquisto(x.codice) || `~${testoStockAcquisto(x.descrizione)}`) + (x.daApplicare ? '|proposta' : '') +
+            const c = cat[categoria] || (cat[categoria] = Object.create(null));
+            const f = c[forn] || (c[forn] = Object.create(null));
+            const k = x.idManuale ? `manuale:${x.idManuale}` : (testoStockAcquisto(x.codice) || `~${testoStockAcquisto(x.descrizione)}`) + (x.daApplicare ? '|proposta' : '') +
                 (x.daDecidere ? '|mancante' : '') + (x.sceltaSalvata && x.daConfermare ? '|scelta-da-verificare' : '') +
                 (x.categoriaIncoerente ? '|categoria-incoerente' : '') + (x.colore ? `|${x.colore}` : '');
             const r = f[k] || (f[k] = { codice: x.codice || '', ean: '', mpn: '', descrizione: x.descrizione || x.codice || '', quantita: 0, costo: 0,
                 senzaCosto: false, stimato: false, disponibilita: '', daConfermare: false, ordini: [], scheda: [], pezzi: [],
-                fornitore: forn, categoria, categoriaIncoerente:x.categoriaIncoerente || '',
+                fornitore: forn, categoria, categoriaIncoerente:x.categoriaIncoerente || '', idManuale:x.idManuale,
                 daApplicare: !!x.daApplicare, daDecidere: !!x.daDecidere, proposta: x.proposta || null, scadenze: [], motivi: [], requisiti: [], politiche: [], stock: [], listini: [],
                 link: forn === 'AMAZON' || forn === DA_SCEGLIERE ? linkAmazon(x.codice, x.descrizione, categoria) : null });
             if (x.pezzo) r.pezzi.push(x.daApplicare ? {...x.pezzo, proposta:x.proposta} : x.pezzo);
@@ -3907,7 +3908,11 @@
                 'Cambio salvato. Codice, prezzo e quantità verificati nel listino per la bozza.';
             raggruppa(categoria, x, ordine);
         }
-        const forn = {};
+        for (const p of bozzaAcquisti?.prodotti || []) {
+            raggruppa(p.categoria, {...p, costo:p.unitario == null ? null : tonda(p.unitario * p.quantita),
+                daConfermare:!p.disponibile, disponibilita:p.disponibile ? 'Disponibilità confermata a mano' : 'Disponibilità da confermare'});
+        }
+        const forn = Object.create(null);
         for (const nome of Object.keys(cat).sort((a, b) => posizione(a) - posizione(b) || a.localeCompare(b))) {
             const c = { nome, pezzi: 0, costo: 0, fornitori: [] };
             for (const [f, righe] of Object.entries(cat[nome])) {
@@ -3983,10 +3988,10 @@
     function ordiniEmail(r, contatti) {
         const c = contattiOrdini(contatti);
         const invii = c ? c.invii.map(x => ({ ...x, gruppi: [], pezzi: 0, sospese: [], pezziSospesi: 0 })) : [];
-        const senza = {};
+        const senza = Object.create(null);
         for (const f of (r && r.fornitori) || []) {
             if (f.nome === 'MAGAZZINO' || f.nome === DA_SCEGLIERE) continue;
-            for (const riga of f.righe || []) {
+            for (const riga of righeBozzaAcquisti(f.righe, r.bozzaAcquisti)) {
                 if (riga.esclusa) continue;
                 const cat = riga.categoria || '';
                 const x = invii.find(i => contattoDelFornitore(i, f.nome) && contattoPerCategoria(i, cat));
@@ -4267,7 +4272,7 @@
         for (const r of righe || []) {
             const cat = r.categoria || categoria;
             const codice = String(r.codice || '').trim();
-            const k = codice && r.fornitore !== DA_SCEGLIERE && !fornitoreVago(r.fornitore) ? JSON.stringify([r.fornitore,cat,codice]) : r;
+            const k = !r.idManuale && codice && r.fornitore !== DA_SCEGLIERE && !fornitoreVago(r.fornitore) ? JSON.stringify([r.fornitore,cat,codice]) : r;
             if (!gruppi.has(k)) gruppi.set(k,[]);
             gruppi.get(k).push(r);
         }
@@ -4293,6 +4298,51 @@
         return gruppi.length === 1 ? gruppi[0] : null;
     }
 
+    const chiaveBozzaScrivania = foglio => `mg_bozza_acquisti_e${foglio}`;
+    const leggiBozzaAcquisti = foglio => leggiLS(chiaveBozzaScrivania(foglio), {quantita:{}, prodotti:[]});
+    const interoBozza = n => Number.isSafeInteger(n) && n >= 0;
+
+    function chiaveQuantitaBozza(r) {
+        return JSON.stringify([r.fornitore, r.categoria, r.codice, r.quantita, [...(r.ordini || [])].sort(),
+            (r.pezzi || []).map(p=>JSON.stringify([p.id,p.componentId,p.quantita])).sort()]);
+    }
+
+    function limiteQuantitaBozza(r) {
+        const membri = r.vistaRighe || [r];
+        const numeri = membri.flatMap(x=>[pezziDisponibili(x.disponibilita), ...(x.stock || []).map(s=>s.disponibile)])
+            .filter(interoBozza);
+        return numeri.length ? Math.max(r.quantita, Math.min(...numeri)) : r.quantita;
+    }
+
+    function modificaBozzaDellaRiga(r, bozza) {
+        if (r.idManuale || !r.codice || fornitoreVago(r.fornitore) || r.fornitore === 'MAGAZZINO' ||
+            !(r.vistaRighe || [r]).every(rigaOrdinabile)) return null;
+        const chiave = chiaveQuantitaBozza(r);
+        const scelta = bozza?.quantita?.[chiave];
+        if (!interoBozza(scelta) || scelta === r.quantita) return null;
+        const limite = limiteQuantitaBozza(r);
+        const prezzi = (r.vistaRighe || [r]).flatMap(x=>x.costiVista || [{quantita:x.quantita,unitario:x.costo/x.quantita}]);
+        let residuo = scelta, costo = 0;
+        for (const p of prezzi) {
+            const q = Math.min(residuo,p.quantita);
+            costo += q*p.unitario;
+            residuo -= q;
+        }
+        if (residuo) costo += residuo * Math.max(...prezzi.map(p=>p.unitario));
+        return {quantita:scelta, costo:tonda(costo), limite, daVerificare:scelta>limite};
+    }
+
+    function righeBozzaAcquisti(righe = [], bozza) {
+        if (!Object.keys(bozza?.quantita || {}).length) return righe;
+        const pronte = raggruppaReferenzeAcquisto(righe.filter(rigaOrdinabile));
+        return righe.filter(r=>!rigaOrdinabile(r)).concat(pronte.flatMap(r=>{
+            const m = modificaBozzaDellaRiga(r,bozza);
+            if (!m) return r.vistaRighe || [r];
+            if (!m.quantita) return [];
+            return [{...r, ...m, quantitaFabbisogno:r.quantita}];
+        }));
+    }
+
     const COLORI_LT360_VISION = new Map([
         ['R-LT360VISION-BKAMMC-G-1', 'BLACK'], ['6933412730156', 'BLACK'],
         ['R-LT360VISION-WHAMMC-G-1', 'WHITE'], ['6933412730163', 'WHITE'],
@@ -4312,7 +4362,7 @@
         return coloreNelNome ? r.descrizione : `${r.descrizione} — ${M.nomeColore(verificati[0])}`;
     }
 
-    function htmlRigaDaOrdinare(r, colore, magazzino, categoria, compatta = false) {
+    function htmlRigaDaOrdinare(r, colore, magazzino, categoria, compatta = false, bozza) {
         const membri = r.vistaRighe || [r], aggregata = membri.length > 1;
         const indici = membri.map(x=>x.n).join(',');
         const statoRiga = x => rigaOrdinabile(x) ? 'Pronti per la copia' : propostaConfermabile(x) ? 'Da confermare nelle distinte' : 'Bloccati: da verificare';
@@ -4320,7 +4370,15 @@
         const pendenti = membri.filter(propostaConfermabile).reduce((s,x)=>s+x.quantita,0);
         const bloccati = r.quantita-pronti-pendenti;
         const disp = r.disponibilita ? `${r.disponibilita}${r.daConfermare && !/confermare/i.test(r.disponibilita) ? ' · da confermare' : ''}` : '';
-        const costo = r.senzaCosto && !r.costo ? 'costo —' : `${r.stimato ? '≈ ' : ''}${eur(r.costo)}${r.senzaCosto ? ' +' : ''}`;
+        const scelta = modificaBozzaDellaRiga(r,bozza);
+        const costo = r.senzaCosto && !r.costo ? 'costo —' : `${r.stimato ? '≈ ' : ''}${eur(scelta?.costo ?? r.costo)}${r.senzaCosto ? ' +' : ''}`;
+        const nomeRiga = descrizioneDissipatoreAcquisti(r);
+        const badgeQuantita = `class="supplier-item-quantity" style="background:${colore};box-shadow:0 2px 8px ${colore}40"`;
+        const numero = scelta?.quantita ?? r.quantita;
+        const cambiaQuantita = compatta && !magazzino && (r.idManuale || (r.codice && !fornitoreVago(r.fornitore) && membri.every(rigaOrdinabile)));
+        const quantita = cambiaQuantita
+            ? `<button type="button" ${badgeQuantita} data-rf-quantita="${indici}" aria-label="Modifica quantità di ${esc(nomeRiga)}" title="Modifica quantità">x${numero} ✎</button>`
+            : `<span ${badgeQuantita}>x${numero}</span>`;
         const traccia = x => x.costiVista || [{quantita:x.quantita,unitario:!x.senzaCosto&&x.quantita>0?tonda(x.costo/x.quantita):null,stimato:x.stimato}];
         const prezzi = [...new Set(membri.flatMap(traccia).filter(x=>Number.isFinite(x.unitario)).map(x=>x.unitario))].sort((a,b)=>a-b);
         const unitario = prezzi.length ? prezzi.map(eur).join(' / ')+(r.senzaCosto?' · alcuni costi mancanti':'') : '—';
@@ -4340,6 +4398,7 @@
             : '';
         const altreAzioni = [
             r.link ? `<a class="acc-rf-azione" href="${esc(r.link.url)}" target="_blank" rel="noopener" title="${esc(r.link.url)}">🛒 ${esc(r.link.testo)}</a>` : '',
+            r.idManuale ? `<button type="button" class="acc-rf-azione" data-rf-rimuovi-manuale="${esc(r.idManuale)}">Rimuovi dalla bozza</button>` : '',
             r.pezzi?.length && !magazzino ? `<button type="button" class="acc-rf-azione acc-rf-trash" ${aggregata?`data-rf-escludi-gruppo="${indici}"`:`data-rf-escludi="${r.n}"`} title="Esclude questi ${r.quantita} pezzi solo dagli acquisti. La distinta di montaggio resta invariata.">🗑 Escludi dagli acquisti</button>` : ''
         ].filter(Boolean).join('');
         const azioni = proposte + cambia + (compatta && altreAzioni
@@ -4359,11 +4418,14 @@
             `<details class="acc-rf-rationale acc-rf-dettagli"><summary>Dettagli${etichettaOrdini ? ' · ' + esc(etichettaOrdini) : ''}</summary>${nota}` +
             (dettaglioListino ? `<p>${dettaglioListino}</p>` : '') + notaStock + motivi + '</details>' : '';
         return `<div class="supplier-item${aggregata?' acc-rf-reference-group':''}${r.daApplicare ? ' acc-rf-pending' : ''}${!magazzino && info && !incompatibili.length ? ' acc-rf-informativo' : !magazzino && (incompatibili.length || r.nonDisponibile || r.daVerificare || r.poco != null || r.daDecidere) ? ' acc-rf-indisponibile' : ''}">` +
-            `<div class="supplier-item-header"><span class="supplier-item-quantity" style="background:${colore};box-shadow:0 2px 8px ${colore}40">x${r.quantita}</span>` +
+            '<div class="supplier-item-header">' + quantita +
             (categoria ? `<span class="acc-rf-cat">${esc(categoria)}</span>` : '') +
             `<span class="acc-cod acc-rf-code" data-copia="${esc(r.codice)}" title="Copia il codice">${esc(r.codice || '—')}</span>` +
             `<span class="acc-rf-costo">${magazzino ? '' : `${costo}<small>totale riga</small>`}</span></div>` +
-            `<div class="supplier-item-name">${esc(descrizioneDissipatoreAcquisti(r))}</div>` +
+            `<div class="supplier-item-name">${esc(nomeRiga)}</div>` +
+            (r.idManuale ? '<div class="acc-nota">Prodotto aggiunto a mano · solo in bozza</div>' : '') +
+            (scelta ? `<div class="acc-nota">Fabbisogno ${r.quantita} pz · ${numero < r.quantita ? `${r.quantita-numero} da coprire` : `${numero-r.quantita} extra`}</div>` : '') +
+            (scelta?.daVerificare ? `<div class="acc-rf-avviso">Quantità in bozza oltre lo stock verificato. Riduci a ${scelta.limite} per includerla nell’ordine.</div>` : '') +
             (!magazzino ? `<div class="acc-rf-unit">${prezzi.length>1?'Prezzi netti unitari':'Acquisto netto unitario'}: <b>${unitario}</b>` +
                 (!compatta && dettaglioListino ? ` · ${dettaglioListino}` : '') + `</div>` : '') +
             (compatta ? '' : nota) +
@@ -4506,9 +4568,12 @@
     }
 
     function htmlFasiAcquisti(fasi, fase, r, quando) {
+        const pronte = righeBozzaAcquisti(r.righe,r.bozzaAcquisti).filter(x=>x.fornitore !== 'MAGAZZINO' && rigaOrdinabile(x));
+        const pezzi = pronte.reduce((n,x)=>n+x.quantita,0), netto = tonda(pronte.reduce((n,x)=>n+x.costo,0));
+        const piano = pezzi !== r.pronti || netto !== r.prontoTotale;
         return `<section class="acc-rf-quadro" aria-label="Stati degli acquisti"><div class="acc-rf-fasi" role="group" aria-label="Mostra acquisti">` +
             fasi.map(x => `<button type="button" data-rf-fase="${x.id}" aria-pressed="${x.id === fase}"><span>${x.nome}</span><strong>${x.numero}</strong></button>`).join('') +
-            `</div><p class="acc-rf-dati"><strong>${eur(r.prontoTotale || 0)} netti pronti da ordinare</strong>${quando ? `<span>Listini delle ${esc(quando)}</span>` : ''}</p></section>`;
+            `</div><p class="acc-rf-dati"><strong>${piano ? `${pezzi} pz in bozza · ${eur(netto)} netti` : `${eur(r.prontoTotale || 0)} netti pronti da ordinare`}</strong>${quando ? `<span>Listini delle ${esc(quando)}</span>` : ''}</p></section>`;
     }
 
     function htmlStoricoAcquisti(r) {
@@ -4543,15 +4608,17 @@
         if (!gruppi.size) return `<p class="acc-rf-vuoto">${fase === 'pronti' ? 'Nessun pezzo pronto da ordinare.' : 'Nessun pezzo da verificare.'}</p>`;
         return [...gruppi].map(([nome, righe]) => {
             const pezzi = righe.reduce((n, x) => n + x.quantita, 0);
+            const pezziBozza = righeBozzaAcquisti(righe,r.bozzaAcquisti).reduce((n,x)=>n+x.quantita,0);
             const fornitore = perCategoria ? null : r.fornitori.find(f => f.nome === nome);
-            const complete = perCategoria ? r.categorie.find(x=>x.nome === nome)?.fornitori.flatMap(f=>f.righe) : fornitore?.righe;
-            const copia = fase === 'pronti' && complete?.every(rigaOrdinabile)
+            const complete = perCategoria ? r.categorie.find(x=>x.nome === nome)?.fornitori.flatMap(f=>righeBozzaAcquisti(f.righe,r.bozzaAcquisti)) :
+                righeBozzaAcquisti(fornitore?.righe,r.bozzaAcquisti);
+            const copia = fase === 'pronti' && complete?.length && complete.every(rigaOrdinabile)
                 ? `<button type="button" class="acc-rf-copia" data-rf-${perCategoria?'cat':'forn'}="${esc(nome)}">Copia elenco</button>` : '';
             const registra = fornitore && pezziDaRegistrareFornitore({...fornitore, righe}).length
                 ? `<button type="button" class="acc-rf-copia" data-rf-registra-fornitore="${esc(nome)}">Registra acquisto</button>` : '';
             const applica = fornitore && fase === 'verifica' ? htmlApplicaProposteFornitore({...fornitore, righe}) : '';
-            return `<section class="acc-rf-gruppo"><header><h3>${esc(nome)} <span>${pezzi} pz</span></h3><div>${copia}${registra}${applica}</div></header><div class="acc-rf-articoli">` +
-                raggruppaReferenzeAcquisto(righe,nome).map(x => htmlRigaDaOrdinare(x,COLORI[x.fornitore] || '#dce6f1',false,perCategoria ? x.fornitore : x.categoria,true)).join('') + '</div></section>';
+            return `<section class="acc-rf-gruppo"><header><h3>${esc(nome)} <span>${pezziBozza} pz${pezziBozza!==pezzi?' in bozza':''}</span></h3><div>${copia}${registra}${applica}</div></header><div class="acc-rf-articoli">` +
+                raggruppaReferenzeAcquisto(righe,nome).map(x => htmlRigaDaOrdinare(x,COLORI[x.fornitore] || '#dce6f1',false,perCategoria ? x.fornitore : x.categoria,true,r.bozzaAcquisti)).join('') + '</div></section>';
         }).join('');
     }
 
@@ -4778,7 +4845,7 @@
                     nome:riepilogo.nomi[id] || ((dati.ordini || {})[String(id).split('.')[0]] || {}).nome || `#${id}`
                 };
             });
-            const ultimo = daOrdinare(dati, schede, leggiLS(K_FISSI, {}));
+            const ultimo = daOrdinare(dati, schede, leggiLS(K_FISSI, {}), leggiBozzaAcquisti(riepilogo.n));
             const quando = oraBreve(dati.listini || dati.generato);
             if (inBackground && (!document.querySelector('#suppliers-container.active') ||
                 salvataggioAcquisti || confermaFornitoreInCorso || document.querySelector('.acc-finestra') ||
@@ -4801,6 +4868,68 @@
 
     const K_VISTA_RIEPILOGO = 'riepilogo_fornitori_vista';
 
+    function salvaBozzaAcquisti(foglio, aggiorna) {
+        if (riepilogo.n !== foglio || riepilogo.modo !== 'auto') throw new Error('Riapri la bozza dalla scrivania corretta.');
+        const bozza = leggiBozzaAcquisti(foglio);
+        aggiorna(bozza);
+        localStorage.setItem(chiaveBozzaScrivania(foglio),JSON.stringify(bozza));
+        return bozza;
+    }
+
+    async function modificaQuantitaBozza(r) {
+        const foglio = riepilogo.n;
+        if (r.idManuale) return modificaProdottoInBozza(r.idManuale);
+        const chiave = chiaveQuantitaBozza(r), limite = limiteQuantitaBozza(r);
+        const valore = modificaBozzaDellaRiga(r,leggiBozzaAcquisti(foglio))?.quantita ?? r.quantita;
+        const box = await finestra('Quantità da acquistare',
+            `<p><b>${esc(r.descrizione)}</b> · ${esc(r.fornitore)}</p><p>Fabbisogno dei PC: ${r.quantita} pz · limite in bozza: ${limite} pz.</p>` +
+            `<label>Quantità in bozza <input data-q-bozza type="number" step="1" min="0" max="${limite}" value="${valore}"></label>` +
+            '<p>La quantità si applica alla copia e alla bozza per il fornitore. Inserisci 0 per saltare questa riga.</p>',
+            'Salva quantità','Annulla');
+        if (!box) return;
+        const raw=box.querySelector('[data-q-bozza]').value, quantita=Number(raw);
+        if (!raw || !interoBozza(quantita) || quantita > limite) throw new Error(`Inserisci un numero intero da 0 a ${limite}.`);
+        riepilogo.ultimo.bozzaAcquisti=salvaBozzaAcquisti(foglio,bozza=>{
+            if (quantita === r.quantita) delete bozza.quantita[chiave];
+            else bozza.quantita[chiave] = quantita;
+        });
+        disegnaRiepilogo();
+    }
+
+    async function modificaProdottoInBozza(idManuale) {
+        const foglio = riepilogo.n, riepilogoAttuale=riepilogo.ultimo;
+        const p = leggiBozzaAcquisti(foglio).prodotti.find(x=>x.idManuale === idManuale);
+        if (idManuale && !p) return;
+        const fornitori = [...new Set([...(riepilogoAttuale.fornitori || []).map(x=>x.nome),
+            ...(contattiOrdini()?.invii || []).flatMap(x=>x.fornitori || []), 'AMAZON'])]
+            .filter(x=>!fornitoreVago(x) && x !== 'MAGAZZINO').sort((a,b)=>a.localeCompare(b,'it'));
+        const box = await finestra(p ? 'Modifica prodotto in bozza' : 'Aggiungi prodotto fuori listino',
+            `<label>Prodotto <input data-m-nome maxlength="180" value="${esc(p?.descrizione || '')}"></label>` +
+            `<label>Fornitore <input data-m-forn maxlength="100" list="acc-bozza-fornitori" value="${esc(p?.fornitore || riepilogo.solo || '')}"></label>` +
+            `<datalist id="acc-bozza-fornitori">${fornitori.map(f=>`<option value="${esc(f)}"></option>`).join('')}</datalist>` +
+            `<label>Categoria <select data-m-cat>${['ALTRO',...ORDINE_CATEGORIE].map(c=>`<option${p?.categoria === c?' selected':''}>${esc(c)}</option>`).join('')}</select></label>` +
+            `<label>Codice articolo (facoltativo) <input data-m-sku maxlength="100" value="${esc(p?.codice || '')}"></label>` +
+            `<label>Quantità <input data-m-q type="number" min="1" step="1" value="${p?.quantita || 1}"></label>` +
+            `<label>Costo unitario netto (€) <input data-m-prezzo type="text" inputmode="decimal" value="${p?.unitario == null?'':esc(String(p.unitario).replace('.',','))}"></label>` +
+            `<label><input data-m-ok type="checkbox"${p?.disponibile?' checked':''}> Disponibilità verificata</label>`,
+            'Salva in bozza','Annulla');
+        if (!box) return;
+        const val = campo => box.querySelector(`[data-m-${campo}]`).value.trim();
+        const descrizione=val('nome'), fornitore=val('forn').toUpperCase(), quantita=Number(val('q'));
+        const unitario=numeroCosto(val('prezzo')), disponibile=box.querySelector('[data-m-ok]').checked;
+        if (!descrizione || fornitoreVago(fornitore) || fornitore === 'MAGAZZINO') throw new Error('Inserisci il nome del prodotto e il fornitore da cui acquistarlo.');
+        if (!interoBozza(quantita) || quantita < 1) throw new Error('Inserisci una quantità intera maggiore di zero.');
+        if (val('prezzo') && unitario == null) throw new Error('Inserisci un costo unitario netto valido.');
+        const prodotto = {idManuale:idManuale || crypto.randomUUID(), descrizione, fornitore, quantita, unitario,
+            disponibile, categoria:val('cat'), codice:val('sku')};
+        salvaBozzaAcquisti(foglio,bozza=>{
+            bozza.prodotti=bozza.prodotti.filter(x=>x.idManuale !== idManuale).concat(prodotto);
+        });
+        riepilogo.fase = disponibile && unitario != null ? 'pronti' : 'verifica';
+        riepilogo.solo = fornitore;
+        await renderRiepilogoAuto();
+    }
+
     // Disegna l'ultimo calcolo nella vista scelta (per categoria o per fornitore, anche uno solo)
     function disegnaRiepilogo() {
         const r = riepilogo.ultimo;
@@ -4816,7 +4945,9 @@
             htmlAcquistiAttivi(r,righe,fase.id,vista,riepilogo.solo)
             : fase.id === 'storico' ? htmlStoricoAcquisti(r) : htmlFuoriAcquisti(r);
         box.innerHTML = htmlFasiAcquisti(fasi,fase.id,r,riepilogo.quando) +
-            `<section class="acc-rf-contenuto" aria-label="${fase.nome}">${corpo}</section>`;
+            `<section class="acc-rf-contenuto" aria-label="${fase.nome}">` +
+            (righe ? '<div class="acc-rf-bozza"><button type="button" class="acc-rf-copia" data-rf-nuovo-prodotto>Aggiungi prodotto</button>' +
+                '<small>Bozza salvata in questo browser per la scrivania.</small></div>' : '') + corpo + '</section>';
         if (lato) lato.innerHTML = htmlStatoConfermaProposte() +
             (righe ? htmlEmailOrdini(r,undefined,fase.id,vista) : '') +
             `<details class="acc-rf-contatti"><summary>Contatti commerciali</summary>${htmlContattiLato(r)}</details>
@@ -4824,15 +4955,29 @@
         aggiornaStatoConfermaProposte();
         const dove = [box, lato].filter(Boolean);
         const tutti = (sel) => dove.flatMap(x => Array.from(x.querySelectorAll(sel)));
+        tutti('[data-rf-quantita]').forEach(b=>b.addEventListener('click',()=>{
+            const riga=bersaglioReferenzaVista(r,b.dataset.rfQuantita);
+            if(riga) modificaQuantitaBozza(riga).catch(e=>avvisa(e.message,'error'));
+        }));
+        tutti('[data-rf-nuovo-prodotto]').forEach(b=>b.addEventListener('click',()=>modificaProdottoInBozza().catch(e=>avvisa(e.message,'error'))));
+        tutti('[data-rf-rimuovi-manuale]').forEach(b=>b.addEventListener('click',async()=>{
+            const foglio=riepilogo.n;
+            try {
+                salvaBozzaAcquisti(foglio,bozza=>{ bozza.prodotti=bozza.prodotti.filter(x=>x.idManuale !== b.dataset.rfRimuoviManuale); });
+                await renderRiepilogoAuto();
+            } catch(e) { avvisa(e.message,'error'); }
+        }));
         tutti('[data-copia]').forEach(el => el.addEventListener('click', () => { if (el.dataset.copia) copia(el.dataset.copia); }));
         tutti('[data-rf-cat]').forEach(b => b.addEventListener('click', async () => {
-            const c = r.categorie.find(x => x.nome === b.dataset.rfCat);
+            const categoria = r.categorie.find(x => x.nome === b.dataset.rfCat);
+            const c = categoria && {...categoria,fornitori:categoria.fornitori.map(f=>({...f,righe:righeBozzaAcquisti(f.righe,r.bozzaAcquisti)}))};
             if (c?.fornitori.some(f=>f.righe.some(row=>!row.esclusa && !rigaOrdinabile(row))))
                 return avvisa('Elenco incompleto: prepara l’ordine dal relativo canale email per vedere e confermare le righe mancanti.','warning');
             if (c) await copiaAcquistiVerificati(c.fornitori.flatMap(f=>f.righe),()=>testoCategoria(c),b);
         }));
         tutti('[data-rf-forn]').forEach(b => b.addEventListener('click', async () => {
-            const f = r.fornitori.find(x => x.nome === b.dataset.rfForn);
+            const fornitore = r.fornitori.find(x => x.nome === b.dataset.rfForn);
+            const f = fornitore && {...fornitore,righe:righeBozzaAcquisti(fornitore.righe,r.bozzaAcquisti)};
             if (f?.righe.some(row=>!row.esclusa && !rigaOrdinabile(row)))
                 return avvisa('Ordine incompleto: usa il canale email del fornitore per rivedere le righe mancanti o scegliere un ordine parziale.','warning');
             if (f) await copiaAcquistiVerificati(f.righe,()=>testoOrdineFornitore(f),b);
@@ -4882,7 +5027,7 @@
         }));
         tutti('[data-rf-registra-fornitore]').forEach(b => b.addEventListener('click', () => {
             const f = r.fornitori.find(x => x.nome === b.dataset.rfRegistraFornitore);
-            if (f && righe) registraAcquisti(f.nome, pezziDaRegistrareFornitore({...f,righe:righe.filter(x=>x.fornitore===f.nome)})).catch(e => avvisa(e.message,'error'));
+            if (f && righe) registraAcquisti(f.nome, pezziDaRegistrareFornitore({...f,righe:righe.filter(x=>x.fornitore===f.nome)},undefined,r.bozzaAcquisti)).catch(e => avvisa(e.message,'error'));
         }));
         tutti('[data-rf-paga]').forEach(b=>b.addEventListener('click',()=>{
             const p=r.registrati[Number(b.dataset.rfPaga)];
@@ -5209,19 +5354,23 @@
 
     function pezziPerRegistrazione(invio) {
         return (invio?.gruppi || []).flatMap(g=>g.righe.flatMap(r=>(r.pezzi || [])
-            .filter(p=>p.componentId != null && !p.personalizzato).map(p=>({...p,nome:r.descrizione}))));
+            .filter(p=>p.componentId != null && !p.personalizzato).map(p=>({...p,nome:r.descrizione,
+                quantitaInBozzaModificata:r.quantitaFabbisogno != null}))));
     }
 
-    function pezziDaRegistrareFornitore(f, contatti) {
+    function pezziDaRegistrareFornitore(f, contatti, bozza) {
         if (f.nome === 'MAGAZZINO' || f.nome === DA_SCEGLIERE) return [];
         const invii = contattiOrdini(contatti)?.invii || [];
         const unici = new Map();
+        const modificate = new Set(raggruppaReferenzeAcquisto(f.righe.filter(rigaOrdinabile))
+            .filter(r=>modificaBozzaDellaRiga(r,bozza)).flatMap(r=>r.vistaRighe || [r]));
         for (const r of f.righe) {
             if (r.daApplicare || r.daDecidere || r.categoriaIncoerente) continue;
             const canale = invii.find(x => contattoDelFornitore(x, f.nome) && contattoPerCategoria(x, r.categoria))?.nome || f.nome;
             for (const p of r.pezzi || []) {
                 if (p.componentId == null || p.personalizzato || String(p.fornitore || '').trim().toUpperCase() !== f.nome) continue;
-                unici.set(JSON.stringify([p.id, p.componentId]), {...p, nome:r.descrizione, canale});
+                unici.set(JSON.stringify([p.id, p.componentId]), {...p, nome:r.descrizione, canale,
+                    quantitaInBozzaModificata:modificate.has(r)});
             }
         }
         return [...unici.values()];
@@ -5355,7 +5504,7 @@
         const sostituzioni = new Map();
         const contenuto = pezzi.map((p, i) => {
             const costo = p.registrato?.costo ?? p.registrato?.costo_previsto ?? p.costoProposto;
-            return `<div class="acc-fin-riga acc-acq-riga"><label><input type="checkbox" data-acq="${i}" checked> ` +
+            return `<div class="acc-fin-riga acc-acq-riga"><label><input type="checkbox" data-acq="${i}"${p.quantitaInBozzaModificata?'':' checked'}> ` +
                 `<strong>${esc(p.ordine)}</strong> · ${p.quantita} × <span data-acq-nome="${i}">${esc(p.nome || p.ean)} · ${esc(p.fornitore)}</span></label>` +
                 (!p.congelato && p.registrato?.stato !== 'pagato' ? `<button type="button" class="acc-acq-matita" data-acq-modifica="${i}" title="Modifica articolo e costo nelle distinte" aria-label="Modifica ${esc(p.nome || p.ean)} per ${esc(p.ordine)}">✎</button>` : '') +
                 `<input type="text" inputmode="decimal" aria-label="Totale netto ${esc(p.ordine)} ${esc(p.tipo)}" data-acq-costo="${i}" value="${costo == null ? '' : esc(String(costo).replace('.',','))}"></div>`;
@@ -5366,7 +5515,8 @@
         const box=await finestra(`Registra acquisto · ${esc(canale || 'fornitore')}`,
             `<p>Seleziona i pezzi che hai ordinato. Le righe registrate escono dalle prossime bozze e restano nello storico.</p>${statoInput}` +
             '<label>Riferimento ordine / fattura (facoltativo) <input data-riferimento maxlength="150"></label>' +
-            '<p>Importi netti IVA esclusa, totali per riga. Controlla quelli proposti.</p>'+controlli+contenuto,
+            '<p>Importi netti IVA esclusa, totali per riga. Controlla quelli proposti.</p>' +
+            (pezzi.some(p=>p.quantitaInBozzaModificata) ? '<p>Se hai cambiato la quantità in bozza, spunta le singole distinte coperte dai pezzi acquistati.</p>' : '') + controlli + contenuto,
             'Registra selezionati','Annulla',body=>{
                 const spunta = checked => body.querySelectorAll('[data-acq]').forEach(x=>x.checked=checked);
                 body.querySelector('[data-acq-tutti]')?.addEventListener('click',()=>spunta(true));
@@ -5777,7 +5927,7 @@
         bersaglioCambioPreciso, sostituisciAcquisto, modificaEsclusioneAcquisto, htmlEsclusioniAcquisto, confermaPropostaAcquisto, confermaProposteFornitore, statoConfermaProposte,
         pezzoDellaRiga, daOrdinare, testoOrdineFornitore, testoCategoria, htmlCategorieDaOrdinare, htmlLatoDaOrdinare,
         categoriaScheda, categoriaVoce, catturaScrivania, mostraModo, renderRiepilogoAuto, riepilogo,
-        fasiAcquisti, htmlFasiAcquisti, htmlAcquistiAttivi, htmlStoricoAcquisti, htmlFuoriAcquisti,
+        fasiAcquisti, htmlFasiAcquisti, htmlAcquistiAttivi, htmlStoricoAcquisti, htmlFuoriAcquisti, chiaveQuantitaBozza, righeBozzaAcquisti,
         htmlFornitoriDaOrdinare, pezziDaRegistrareFornitore, stessoArticoloRegistrazione, canaleSostituzioneRegistrata, registraAcquisti, salvaSostituzioneRegistrata, htmlRigaDaOrdinare, raggruppaReferenzeAcquisto, bersaglioReferenzaVista, linkAmazon, disegnaRiepilogo, apriCambio, sceltaValida, applicaScelta,
         cambio, ricercaPerCambio, apriSceltaPerBozza, ordiniEmail, completezzaOrdine, testoEmail, rigaEmail, urlOutlook, avvisiEmail, htmlEmailOrdini, apriEmailOrdine,
         righeOpzioniScheda, corpoPezzi, sezioniAperte, rigaNonPagate, rigaUpgradePagati, fornitoreVago, mostraUtile, pezzoDelCodice, nomeDaCodice,

@@ -127,6 +127,54 @@ test('la vista compatta mostra subito lo stock insufficiente e tiene gli ordini 
     assert.match(html, /<summary>Dettagli · 3 ordini<\/summary>[\s\S]*#1 #2 #3/);
 });
 
+test('la quantità in bozza cambia copia e email e conserva le righe delle distinte', () => {
+    const {app}=setup();
+    const prima={fornitore:'ACTION',categoria:'GPU',codice:'GPU-A',descrizione:'GPU demo',quantita:2,
+        disponibilita:'8 pz',costo:220,n:0,pezzi:[{id:'100',componentId:1,quantita:2}],ordini:['#100']};
+    const seconda={...prima,quantita:1,costo:130,n:1,pezzi:[{id:'101',componentId:2,quantita:1}],ordini:['#101']};
+    const righe=[prima,seconda], [gruppo]=app.raggruppaReferenzeAcquisto(righe);
+    const bozzaAcquisti={quantita:{[app.chiaveQuantitaBozza(gruppo)]:2},prodotti:[]};
+    const fornitori=[{nome:'ACTION',righe}];
+    const r={fornitori,righe,bozzaAcquisti};
+    const contatti={invii:[{id:'a',nome:'ACTION',fornitori:['ACTION'],minimo_ordine_eur:300}]};
+    const [selezionata]=app.righeBozzaAcquisti(righe,bozzaAcquisti);
+    assert.equal(selezionata.quantita,2);
+    assert.equal(selezionata.costo,220);
+    assert.equal(selezionata.quantitaFabbisogno,3);
+    assert.equal(selezionata.pezzi.length,2);
+    assert.equal(app.testoOrdineFornitore({righe:[selezionata]}),'x2 | GPU-A - GPU demo');
+    const [invio]=app.ordiniEmail(r,contatti).invii;
+    assert.equal(invio.pezzi,2);
+    assert.match(app.testoEmail(invio,contatti).oggetto,/Richiesta disponibilità e quotazione/);
+    assert.match(app.htmlAcquistiAttivi(r,righe,'pronti','fornitori'), /x2 ✎[\s\S]*Fabbisogno 3 pz · 1 da coprire/);
+    assert.equal(prima.quantita+seconda.quantita,3);
+    assert.ok(app.pezziDaRegistrareFornitore(fornitori[0],contatti,bozzaAcquisti).every(x=>x.quantitaInBozzaModificata));
+
+    bozzaAcquisti.quantita[app.chiaveQuantitaBozza(gruppo)]=0;
+    assert.equal(app.ordiniEmail(r,contatti).invii.length,0);
+    assert.equal(app.righeBozzaAcquisti([seconda],bozzaAcquisti)[0].quantita,1);
+    bozzaAcquisti.quantita[app.chiaveQuantitaBozza(gruppo)]=9;
+    assert.equal(app.ordiniEmail(r,contatti).incompleti[0].pezziSospesi,9);
+});
+
+test('un prodotto fuori listino si copia solo con costo e disponibilità verificata', () => {
+    const {app}=setup();
+    const p={idManuale:'demo-1',categoria:'ACCESSORI',fornitore:'NEGOZIO',codice:'KIT-A',
+        descrizione:'Kit di fissaggio',quantita:4,unitario:2.5,disponibile:false};
+    const calcola=()=>app.daOrdinare({ordini:{}},[],{},{quantita:{},prodotti:[p]});
+    assert.equal(app.fasiAcquisti(calcola()).find(x=>x.id==='verifica').numero,4);
+    p.disponibile=true;
+    const r=calcola();
+    assert.equal(r.pronti,4);
+    assert.equal(r.prontoTotale,10);
+    assert.equal(r.registrati.length,0);
+    assert.equal(app.testoOrdineFornitore(r.fornitori[0]),'x4 | KIT-A - Kit di fissaggio');
+    assert.equal(app.pezziDaRegistrareFornitore(r.fornitori[0]).length,0);
+    assert.match(app.htmlAcquistiAttivi(r,r.righe,'pronti','fornitori'), /x4 ✎[\s\S]*Prodotto aggiunto a mano/);
+    p.unitario=null;
+    assert.equal(calcola().pronti,0);
+});
+
 test('il colore del LT360 VISION in Acquisti viene dall’identità del prodotto', () => {
     const { app } = setup();
     const nome = "DEEPCOOL RAFF. LIQUIDO LT360 VISION ARGB LCD 4.5''";

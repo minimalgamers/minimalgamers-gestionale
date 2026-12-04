@@ -86,15 +86,16 @@
     function render(input) {
         input=purchasePlan(input);
         const list=rows(input), complete=input.nMancanti === 0, target=input.obiettivo;
+        const venditaMancante=input.venditaManualeMancante;
         const freshnessState=freshness(input,input.now), stale=freshnessState.stale;
         const higher=list.filter(r => r.delta > .01), rest=list.filter(r => !(r.delta > .01));
         const delta=round(higher.reduce((s,r)=>s+r.delta,0)), covered=list.filter(r=>r.ref).length;
         const profit=complete ? input.utile?.srl : null;
         const unquoted = list.filter(referenceCost).length;
         const referenceOnly=Boolean(!input.conti.confermato && (unquoted || input.auto?.solo_contabile && list.some(r=>r.kind==='hardware' && !r.locked)));
-        const status=stale ? 'Listini non aggiornati · conto da verificare' : !complete ? (input.vendita?.iva_vendita?.da_verificare ? 'Aliquote IVA da verificare' : 'Costi incompleti: utile da calcolare') : referenceOnly ? (input.auto?.solo_contabile ? 'Spedito · stima ai costi di riferimento' : 'Utile stimato · quotazioni da confermare') : profit < 0 ? 'In perdita' : profit===0 ? 'In pareggio' :
+        const status=venditaMancante ? 'Prezzo di vendita mancante' : stale ? 'Listini non aggiornati · conto da verificare' : !complete ? (input.vendita?.iva_vendita?.da_verificare ? 'Aliquote IVA da verificare' : 'Costi incompleti: utile da calcolare') : referenceOnly ? (input.auto?.solo_contabile ? 'Spedito · stima ai costi di riferimento' : 'Utile stimato · quotazioni da confermare') : profit < 0 ? 'In perdita' : profit===0 ? 'In pareggio' :
             !Number.isFinite(target) ? 'Positivo · obiettivo non disponibile' : profit >= target-5 ? 'In obiettivo' : `Positivo · ${money(target-profit)} sotto obiettivo`;
-        const state=stale || !complete ? 'unknown' : referenceOnly ? 'reference' : profit < 0 ? 'negative' : profit===0 || Number.isFinite(target) && profit < target-5 ? 'warning' : 'positive';
+        const state=venditaMancante || stale || !complete ? 'unknown' : referenceOnly ? 'reference' : profit < 0 ? 'negative' : profit===0 || Number.isFinite(target) && profit < target-5 ? 'warning' : 'positive';
         const rowHtml = r => {
             const q=Number(r.quantita)||1, lim=input.auto?.solo_contabile || stale ? null : budget(r.costo,input.utile,target,complete);
             const actionable=r.kind !== 'service' && r.ean && !r.locked;
@@ -127,14 +128,14 @@
         };
         // Sorted views retain original row objects and indexes for edits.
         const ordered=[...higher,...rest];
-        const label=stale ? 'Listini non aggiornati' : referenceOnly && complete ? 'Stima di riferimento' : profit===0 && complete ? 'In pareggio' : {unknown:'Da verificare',negative:'In perdita',warning:'Sotto obiettivo',positive:'Positivo'}[state];
+        const label=venditaMancante ? status : stale ? 'Listini non aggiornati' : referenceOnly && complete ? 'Stima di riferimento' : profit===0 && complete ? 'In pareggio' : {unknown:'Da verificare',negative:'In perdita',warning:'Sotto obiettivo',positive:'Positivo'}[state];
         return {list, state, label, stale, input, html:`<section class="mg-glass-account" aria-label="Controllo costi ordine">` +
             `<div class="mg-glass-identity"><div><strong class="mg-glass-customer">${esc(input.cliente || '')}</strong><small>${input.vendita?.data ? 'Venduto il '+date(input.vendita.data) : ''}</small></div>` +
             `<div><small>Obiettivo utile SRL</small><strong>${money(target)}</strong></div></div>` +
-            `<div class="mg-glass-metrics"><div><small>Venduto al cliente</small><strong>${money(input.vendita?.totale)}</strong><span>${input.vendita?.manuale ? 'Totale inserito nell’ordine' : 'Ricavo storico · upgrade inclusi'}${input.vendita?.iva_vendita ? ' · IVA '+Math.round(input.vendita.iva_vendita.aliquota*100)+'%' : ''}${input.vendita?.iva_vendita?.fonte==='confermata utente'?' confermata da te':''}</span></div>` +
+            `<div class="mg-glass-metrics"><div><small>Venduto al cliente</small><strong>${money(input.vendita?.totale)}</strong><span>${venditaMancante ? 'Totale non registrato' : input.vendita?.manuale ? 'Totale inserito nell’ordine' : 'Ricavo storico · upgrade inclusi'}${input.vendita?.iva_vendita ? ' · IVA '+Math.round(input.vendita.iva_vendita.aliquota*100)+'%' : ''}${input.vendita?.iva_vendita?.fonte==='confermata utente'?' confermata da te':''}</span></div>` +
             `<div><small>${input.piano?'Costo piano di acquisto':'Costo totale'}${complete?'':' noto · parziale'}</small><strong>${money(input.costo)}</strong><span>Netto · extra e servizi inclusi</span></div>` +
             `<div><small>${stale?'Stima con listini non aggiornati':'Utile SRL stimato'}</small><strong>${money(profit)}</strong><span>${input.conti.confermato ? 'Costi acquistati conservati' : 'Sul ricavo di questo ordine'}</span></div>` +
-            `<div class="mg-glass-status ${state}" role="status"><b>${esc(status)}</b><small>${input.nMancanti ? input.nMancanti+' costi da completare' : unquoted ? unquoted+' riferimenti di costo · confermare prima dell’acquisto' : 'Conto completo nelle fonti in basso'}</small></div></div>` +
+            `<div class="mg-glass-status ${state}" role="status"><b>${esc(status)}</b><small>${input.nMancanti ? input.nMancanti+' costi da completare' : venditaMancante ? 'L’utile richiede il totale di vendita' : unquoted ? unquoted+' riferimenti di costo · confermare prima dell’acquisto' : 'Conto completo nelle fonti in basso'}</small></div></div>` +
             (stale ? `<div class="mg-glass-warnings" role="alert"><p><b>Listini fermi al ${date(freshnessState.last)}.</b> Aggiorna i listini prima di valutare costi, utile e limiti di spesa. Le quotazioni mancanti possono dipendere dal mancato aggiornamento; i prezzi pagati registrati restano conservati.</p></div>` : '') +
             (input.noticeHtml || '') + (input.avvisi?.length ? `<div class="mg-glass-warnings" role="alert">${input.avvisi.map(a=>`<p>${esc(a)}</p>`).join('')}</div>` : '') +
             (input.piano ? `<div class="mg-glass-increases"><b>Piano di acquisto di oggi · ${input.piano.proposte.length} cambi proposti</b><small>Utile calcolato sulle proposte evidenziate. Distinta salvata: ${money(input.piano.costoSalvato)}. Pezzi pagati e costi fissi conservati.</small><div class="mg-glass-actions"><button type="button" data-glass-plan>Rivedi e conferma i componenti proposti</button></div></div>` : '') +

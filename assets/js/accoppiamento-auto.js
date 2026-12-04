@@ -2061,7 +2061,8 @@
         const costo = conti.man + extra + servizi + costoExtra + costoMontaggio;
         const avvisi = auto && auto.avvisi && auto.avvisi.length
             ? `<div class="acc-avvisi">⚠ ${auto.avvisi.map(esc).join('<br>⚠ ')}<br><small>L'ordine è stato comprato così: controlla la distinta prima di ordinare.</small></div>` : '';
-        if (!vendita) {
+        const venditaManualeMancante = !vendita && String(orderId).startsWith('MANUAL_');
+        if (!vendita && !venditaManualeMancante) {
             el.className = 'acc-utile';
             el.innerHTML = rigaNonPagate(auto) + `<div class="riga"><span>Costo pezzi (manuale)</span><span class="forte">${eur(costo)}</span></div>` +
                 `<div class="mancanti">Prezzo di vendita non trovato per questo ordine: utile non calcolabile.</div>` + avvisi;
@@ -2072,11 +2073,46 @@
             ...x, ean: x.codice || x.chiave, quantita: 1, extra: true
         })), ...montaggio.filter(x => x.costo == null).map(x => ({ tipo: x.tipo, ean: x.codice || x.scelta,
             descrizione: x.scelta, fornitore: x.fornitore || '', quantita: 1, extra: true }))];
-        const nMancanti = vociMancanti.length + (erroreVoci ? 1 : 0) + (riepilogoSpeditoMancante ? 1 : 0) + (vendita.iva_vendita?.da_verificare ? 1 : 0);
+        const nMancanti = vociMancanti.length + (erroreVoci ? 1 : 0) + (riepilogoSpeditoMancante ? 1 : 0) + (vendita?.iva_vendita?.da_verificare ? 1 : 0);
         conti.nMancantiExtra = nMancanti - lista.length;
         const obiettivoConto = congelato ? congelato.spese.obiettivo : auto?.obiettivo;
         conti.spese = { servizi: serviziLista, opzioni: extraLista.filter(x => !x.personalizzata), personalizzati: extra, montaggio,
             obiettivo: obiettivoConto ?? null };
+        const montaConto = (u, avvisiConto, nota) => {
+            if (!window.MGOrderGlass) return;
+            const original = ordini.find(o => String(o.id) === String(orderId).split('.')[0]);
+            const cliente = [original?.customer?.first_name, original?.customer?.last_name].filter(Boolean).join(' ') || original?.customerName || '';
+            const custom = vociPers.map(it => {
+                const q = Math.max(1,Number(it.quantity ?? it.quantita)||1);
+                const manuale = costoInseritoOrdine(orderId,'PERSONALIZZATO',`CUSTOM-${it.id}`,'',q);
+                const raw = it.price ?? it.prezzo;
+                const n = raw == null || raw === '' ? NaN : Number(raw);
+                return {...it,costo:manuale ?? (Number.isFinite(n) && n>=0 ? n*q : null)};
+            });
+            if (congelato && extra > 0 && !custom.length) custom.push({id:'CONFERMATI',name:'Extra personalizzati già confermati',costo:extra,locked:true});
+            window.MGOrderGlass.mount(el,{orderId,conti,auto,vendita,venditaManualeMancante,cliente,costo,nMancanti,utile:u,obiettivo:obiettivoConto,
+                extraLista:extraLista.map(x=>({...x,locked:!!congelato})),custom,montaggio,servizi:serviziLista,generato:dati?.generato,listini:dati?.listini,
+                paidTypes:[...scelteUpgradeMontaggio(auto).keys()],
+                proposte:vendita && dati?.politica_acquisto==='cpu-tutti-primari-v2' ? proposteOrdine(dati,orderId,conti.righe) : [],
+                noticeHtml:nota,
+                avvisi:[...avvisiConto,
+                    ...(riepilogoSpeditoMancante ? ['Riepilogo costi della scheda spedita non disponibile: utile da verificare.'] : []),
+                    ...(erroreVoci ? ['Voci personalizzate non leggibili: ricarica prima di confermare acquisti.'] : [])]}, {
+                change:r=>apriCambioPezzo(orderId,r), cost:r=>apriCosto(orderId,r),
+                manual:r=>apriModificaManuale(orderId,r).catch(e=>avvisa(e.message,'error')),
+                exclude:r=>escludiDallaScheda(orderId,r).catch(e=>avvisa(e.message,'error')),
+                purchase:r=>registraDallaScheda(orderId,r).catch(e=>avvisa(e.message,'error')),
+                plan:()=>aggiornaScrivania(scrivaniaAttiva(),document.querySelector('#processed-container .acc-barra') || el.querySelector('.mg-glass-account'),[String(orderId)]),
+                refresh:async()=>{await carica(true);await aggiornaOrdine(orderId);},
+                confirm:section=>confermaScrivania(scrivaniaAttiva(),section,[String(orderId)])
+            });
+        };
+        if (venditaManualeMancante) {
+            el.className = 'acc-utile incompleto';
+            el.innerHTML = `<p>Prezzo di vendita da inserire per calcolare l’utile.</p>`;
+            montaConto(null, auto?.avvisi || [], '');
+            return;
+        }
         const u = utile(vendita.totale, costo, vendita);
         el.className = 'acc-utile ' + (nMancanti ? 'incompleto' : (u.lordo < 0 ? 'neg' : 'pos'));
         const perche = !auto && stato.errore
@@ -2205,35 +2241,9 @@
             ev.stopPropagation();
             apriCambioPezzo(orderId, conti.righe[parseInt(b.dataset.cambia, 10)]);
         }));
-        if (window.MGOrderGlass) {
-            const original = ordini.find(o => String(o.id) === String(orderId).split('.')[0]);
-            const cliente = [original?.customer?.first_name, original?.customer?.last_name].filter(Boolean).join(' ') || original?.customerName || '';
-            const custom = vociPers.map(it => {
-                const q = Math.max(1,Number(it.quantity ?? it.quantita)||1);
-                const manuale = costoInseritoOrdine(orderId,'PERSONALIZZATO',`CUSTOM-${it.id}`,'',q);
-                const raw = it.price ?? it.prezzo;
-                const n = raw == null || raw === '' ? NaN : Number(raw);
-                return {...it,costo:manuale ?? (Number.isFinite(n) && n>=0 ? n*q : null)};
-            });
-            if (congelato && extra > 0 && !custom.length) custom.push({id:'CONFERMATI',name:'Extra personalizzati già confermati',costo:extra,locked:true});
-            window.MGOrderGlass.mount(el,{orderId,conti,auto,vendita,cliente,costo,nMancanti,utile:u,obiettivo:obiettivoConto,
-                extraLista:extraLista.map(x=>({...x,locked:!!congelato})),custom,montaggio,servizi:serviziLista,generato:dati?.generato,listini:dati?.listini,
-                paidTypes:[...scelteUpgradeMontaggio(auto).keys()],
-                proposte:dati?.politica_acquisto==='cpu-tutti-primari-v2' ? proposteOrdine(dati,orderId,conti.righe) : [],
-                noticeHtml:rigaUpgradeAttesa(orderId)+rigaNonPagate(auto)+avvisoRif+
-                    (conti.upgradeRitirati ? '<div class="mg-glass-warnings" role="alert">Pagamento upgrade modificato o ritirato: verifica i pezzi acquistati e da montare.</div>' : ''),
-                avvisi:[...avvisiAuto,...diversi.map(x=>`${x.tipo}: ${x.motivo || `nella scheda ${x.scheda}; da verificare ${x.giusto}`}`),
-                    ...(riepilogoSpeditoMancante ? ['Riepilogo costi della scheda spedita non disponibile: utile da verificare.'] : []),
-                    ...(erroreVoci ? ['Voci personalizzate non leggibili: ricarica prima di confermare acquisti.'] : [])]}, {
-                change:r=>apriCambioPezzo(orderId,r), cost:r=>apriCosto(orderId,r),
-                manual:r=>apriModificaManuale(orderId,r).catch(e=>avvisa(e.message,'error')),
-                exclude:r=>escludiDallaScheda(orderId,r).catch(e=>avvisa(e.message,'error')),
-                purchase:r=>registraDallaScheda(orderId,r).catch(e=>avvisa(e.message,'error')),
-                plan:()=>aggiornaScrivania(scrivaniaAttiva(),document.querySelector('#processed-container .acc-barra') || el.querySelector('.mg-glass-account'),[String(orderId)]),
-                refresh:async()=>{await carica(true);await aggiornaOrdine(orderId);},
-                confirm:section=>confermaScrivania(scrivaniaAttiva(),section,[String(orderId)])
-            });
-        }
+        montaConto(u, [...avvisiAuto,...diversi.map(x=>`${x.tipo}: ${x.motivo || `nella scheda ${x.scheda}; da verificare ${x.giusto}`}`)],
+            rigaUpgradeAttesa(orderId)+rigaNonPagate(auto)+avvisoRif+
+            (conti.upgradeRitirati ? '<div class="mg-glass-warnings" role="alert">Pagamento upgrade modificato o ritirato: verifica i pezzi acquistati e da montare.</div>' : ''));
     }
 
     // Chiamata dopo che l'operatore ha cambiato a mano un pezzo: si ricalcola l'utile

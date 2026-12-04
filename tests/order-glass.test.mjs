@@ -97,6 +97,19 @@ test('incomplete totals cannot show healthy profit or a spending allowance',()=>
  assert.equal(G.budget(100,{lordo:50},80,false),null);
 });
 
+test('a manual order without a sale total still shows costs and actions without inventing a profit',()=>{
+ const i=input();i.vendita=null;i.venditaManualeMancante=true;i.utile=null;i.conti.righe[0].componentId=33;
+ const view=G.render(i);
+ assert.equal(view.state,'unknown');
+ assert.equal(view.label,'Prezzo di vendita mancante');
+ assert.match(view.html,/Costo totale[\s\S]*230,00/);
+ assert.match(view.html,/Utile SRL stimato<\/small><strong>Non disponibile/);
+ assert.match(view.html,/Modifica a mano/);
+ assert.match(view.html,/aria-label="Modifica costo GPU"/);
+ assert.match(view.html,/Personalizzazione XYZ/);
+ assert.doesNotMatch(view.html,/In pareggio|Positivo|Limiti di spesa/);
+});
+
 test('reference needs matching identity and quantity; current Excel cannot become historical cost',()=>{
  const i=input(),r=i.conti.righe[0];
  assert.equal(G.reference({...r,ean:'OTHER'},i.auto),null);

@@ -12228,6 +12228,14 @@ document.getElementById('save-manual-order')?.addEventListener('click', async ()
             const draft = await window.MGManualBuild.prepareSave(components);
             Object.assign(orderData, draft);
         }
+        const colori = {};
+        for (const [tipo, colore] of [['CASE', caseColor], ['COOLER', coolerColor]]) {
+            const parte = components.find(c => c.type === tipo);
+            if (parte && colore && colore !== 'ALTRO') {
+                colori[tipo] = {codice:parte.ean, fornitore:parte.supplier, nome:parte.name, colore};
+            }
+        }
+        if (Object.keys(colori).length) orderData.customProperties = {...orderData.customProperties, _colori_componenti:colori};
         const success = await saveProcessedOrderToDB(manualOrderId, orderData);
         
         if (success) {

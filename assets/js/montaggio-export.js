@@ -110,6 +110,37 @@
                 /^[\p{L}][\p{L} .'-]*\s+\d{1,2}[\/.-]\d{1,2}(?:[\/.-]\d{2,4})?\s*$/u.test(s)
             )).join(' | ').trim();
     }
+    function nomeCommerciale(nome, codice) {
+        const n = descrizioneHardware(nome).replace(/\s+\(EAN\s*[:#]?\s*\d{8,14}\)\s*$/i, '').trim();
+        if (!n || /^(?:n\/?d|generico|da verificare|sconosciuto|[-—]+)$/i.test(n)) return '';
+        if (/^(?:case\s+atx|dissipatore(?:\s+a\s+liquido)?)(?:\s*[:—-]|\s*(?:\d+\s*mm|black|white|nero|bianco)\b|$)/i.test(n)) return '';
+        return !/\s/.test(n) && (key(n) === key(codice) || /\d/.test(n)) ? '' : n;
+    }
+    function coloreCommerciale(tipo, nome, codice, scelta) {
+        const t = categoria(tipo);
+        const colori = [
+            [/\b(?:bianc[oa]|white|snow)\b/i,'Bianco'], [/\b(?:ner[oa]|black)\b/i,'Nero'],
+            [/\b(?:rosa|pink)\b/i,'Rosa'], [/\b(?:ross[oa]|red)\b/i,'Rosso'],
+            [/\b(?:blu|blue)\b/i,'Blu'], [/\b(?:verd[ea]|green)\b/i,'Verde'],
+            [/\b(?:grigi[oa]|gray|grey|grafite|graphite)\b/i,'Grigio'],
+            [/\b(?:argento|silver)\b/i,'Argento'], [/\b(?:beige|sabbia|sand)\b/i,'Beige']
+        ];
+        const traduci = value => {
+            if (/\bpanda\b/i.test(value || '')) return 'Bianco e nero';
+            const trovati = colori.filter(([pattern]) => pattern.test(value || ''));
+            return trovati.length === 1 ? trovati[0][1] : '';
+        };
+        if (/^(?:CASE|COOLER|VENTOL[AE]|FAN|GPU|MOBO|RAM|PSU|MONITOR|KIT GAMING)$/.test(t)) {
+            const label = String(nome || codice || '');
+            const esplicito = traduci(/^(?:CASE|COOLER|VENTOL[AE]|FAN|KIT GAMING)$/.test(t) ? label : label.trim().split(/\s+/).pop());
+            if (esplicito) return esplicito;
+        }
+        if (t === 'CASE') {
+            const esatto = coloreCase([{type:'CASE', name:nome, ean:codice}]);
+            if (esatto) return traduci(esatto);
+        }
+        return traduci(scelta);
+    }
     function descrizioneExtra(r) {
         let nome = r.nome;
         if (/ - PREPARAZIONE:| - DA VERIFICARE:/i.test(nome)) return { nome, avviso: / - DA VERIFICARE:/i.test(nome) };
@@ -199,7 +230,7 @@
         return String(testo || '').replace(/[^\x00-\xFF\u20AC\u2013\u2014\u2018\u2019\u201C\u201D\u2022]/g,
             c => ({'ł':'l','Ł':'L','×':'x'}[c] || c.normalize('NFKD').replace(/[\u0300-\u036f]/g,'')));
     }
-    const api = { extraOrdine, testoPdf, categoria, categoriaVoce, codiceNonRisolto, colore, coloreCase, nomeColore, descrizioneCase, descrizioneVentole, descrizioneHardware, descrizioneExtra, distinta, rigaPc, monitorIncluso, base, software };
+    const api = { extraOrdine, testoPdf, categoria, categoriaVoce, codiceNonRisolto, colore, coloreCase, nomeColore, descrizioneCase, descrizioneVentole, descrizioneHardware, nomeCommerciale, coloreCommerciale, descrizioneExtra, distinta, rigaPc, monitorIncluso, base, software };
     if (typeof window !== 'undefined') window.MontaggioExport = api;
     if (typeof module !== 'undefined') module.exports = api;
 })();

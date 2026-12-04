@@ -2011,6 +2011,7 @@
         const conti = { man: 0, mancanti: [], stime: 0, righe: [] };
         const auto = pcContabile(dati, orderId);
         const salvati = leggiLS(K_FISSI, {});
+        const risoluzioniCommerciali = [];
         for (const row of righe(orderId)) {
             const tipo = row.dataset.componentType;
             const man = manualeDellaRiga(row);
@@ -2047,16 +2048,33 @@
             const descrizione = nomeSceltaManuale(sceltaEsplicitaAcquisto(orderId,{tipo,...man})) ||
                 nomeCaseBase || stessoCodice(vStesso && vStesso.manuale) || stessoCodice(pRiga && pRiga.manuale) ||
                 (sch && sch.descrizione) || (delCodice && delCodice.descrizione) || (salvatoRiga && salvatoRiga.name) || man.nome;
+            const M = window.MontaggioExport;
+            const nomeCommerciale = [descrizione, salvatoRiga?.name, man.nome, man.ean]
+                .map(nome => M?.nomeCommerciale?.(nome, man.ean)).find(Boolean);
+            const sceltaColore = proprietaOrdine(orderId)._colori_componenti?.[tipo];
+            const coloreSalvato = sceltaColore && String(sceltaColore.codice || '').trim().toUpperCase() === String(man.ean || '').trim().toUpperCase()
+                && String(sceltaColore.fornitore || '').trim().toUpperCase() === String(man.fornitore || '').trim().toUpperCase()
+                && (man.ean || sceltaColore.nome === salvatoRiga?.name) ? sceltaColore.colore : '';
+            const coloreProdotto = M?.coloreCommerciale?.(tipo, nomeCommerciale || descrizione, man.ean, coloreSalvato);
             const ref = componente?.id != null && identitaAcquisto({id:orderId}, {tipo,...man,quantita}, componente);
             const esclusa = !!ref && esclusioneAcquisto(ref, proprietaOrdine(orderId)[K_ESCLUSIONI_ACQUISTO]);
             // La fonte del prezzo non cambia l'identità salvata della riga (né la chiave del costo manuale).
-            conti.righe.push({ tipo, quantita, ean: man.ean, fornitore: man.fornitore,
-                nome: man.nome, descrizione, costo, fonte, prezzo_il, riferimento, magazzino:pMag?.mag, consigliato: consigliato(auto, tipo, salvati),
+            const riga = { tipo, quantita, ean: man.ean, fornitore: man.fornitore,
+                nome: man.nome, descrizione, nomeCommerciale, coloreProdotto, costo, fonte, prezzo_il, riferimento, magazzino:pMag?.mag, consigliato: consigliato(auto, tipo, salvati),
                 componentId:componente?.id, acquistato, esclusa,
-                ...((costo == null || fonte==='riferimento_altro') && quotazioni.alternativa ? {offertaAlternativa:quotazioni.alternativa} : {}) });
+                ...((costo == null || fonte==='riferimento_altro') && quotazioni.alternativa ? {offertaAlternativa:quotazioni.alternativa} : {}) };
+            conti.righe.push(riga);
+            if(M && window.SupabaseDB?.getCommercialComponent && (!nomeCommerciale || (!coloreProdotto && ['CASE','COOLER'].includes(tipo)))){
+                risoluzioniCommerciali.push(window.SupabaseDB.getCommercialComponent(tipo, man.ean, man.fornitore).then(prodotto => {
+                    if(!prodotto) return;
+                    riga.nomeCommerciale ||= M.nomeCommerciale(prodotto.nome, man.ean);
+                    riga.coloreProdotto ||= M.coloreCommerciale(tipo, prodotto.nome, man.ean, prodotto.colore);
+                }));
+            }
             if (costo == null) conti.mancanti.push(conti.righe[conti.righe.length - 1]);
             else conti.man += costo;
         }
+        await Promise.allSettled(risoluzioniCommerciali);
         conti.confermato = acquistoConfermato(orderId);
         const precedenteUpgrade = (ultimiConti[orderId] && ultimiConti[orderId].montaggioUpgrade) || [];
         // Offline non autorizza a rimontare il pezzo base. Un rimborso verificato richiede controllo fisico.
@@ -3144,7 +3162,8 @@
             return `<div class="acc-fin-ordine"><label><input type="checkbox" data-ordine="${esc(id)}" ${conti.nMancantiExtra || incompatibili.length ? 'disabled' : 'checked'}> <b>${esc(nome)}</b></label>` +
                 (conti.nMancantiExtra ? '<p>Completa prima i costi delle opzioni e degli upgrade nella scheda.</p>' : '') +
                 incompatibili.map(m => `<p>${esc(m)} Correggi il componente nella distinta prima di confermare.</p>`).join('') +
-                conti.righe.map((r, i) => `<div class="acc-fin-riga"><span><b>${esc(r.tipo)}</b>: ${esc(r.fornitore || '')} ${esc(r.descrizione || r.nome || r.ean)}${r.quantita > 1 ? ` ×${esc(r.quantita)}` : ''}` +
+                conti.righe.map((r, i) => `<div class="acc-fin-riga"><span><b>${esc(r.tipo)}</b>: ${esc(r.fornitore || '')} ${esc(r.nomeCommerciale || 'Nome commerciale da verificare')}${r.quantita > 1 ? ` ×${esc(r.quantita)}` : ''}` +
+                    `${r.coloreProdotto || r.ean ? ` <small>${[r.coloreProdotto ? 'Colore: ' + r.coloreProdotto : '', r.ean].filter(Boolean).map(esc).join(' · ')}</small>` : ''}` +
                     `${['stima','altro','budget','riferimento_altro','riferimento_excel'].includes(r.fonte) ? ' <small class="acc-incompleto">≈ riferimento: conferma il prezzo effettivamente pagato al fornitore di questa riga</small>' : ''}</span>` +
                     `<span><input type="text" inputmode="decimal" class="acc-prezzo" data-ordine="${esc(id)}" data-i="${i}" value="${prezzoConferma(r)}"${r.acquistato?.stato === 'pagato' ? ' readonly' : ''}> €</span></div>`).join('') +
                 `</div>`;

@@ -1140,6 +1140,34 @@ async function dbDeleteArticoloAggiunto({ id, ean }) {
 // ============================================================
 // COMPONENTS (ricerca per EAN o testo)
 // ============================================================
+const commercialCatalog = new Map();
+async function dbGetCommercialComponent(tipo, codice, fornitore) {
+    const config = {
+        CPU:['CPU',true], GPU:['GPU',true], RAM:['RAM',false,'colore_dissipatore'], SSD:['SSD',true],
+        HDD:['HDD'], PSU:['Alimentatore',true], MOBO:['Scheda_Madre',true],
+        CASE:['Case_PC',true,'colore'], COOLER:['Dissipatore',true,'colore']
+    }[tipo];
+    if (!config || !/^[A-Z0-9._+\/-]{2,80}$/i.test(codice || '')) return null;
+    const [table, scoped, color] = config;
+    const supplier = String(fornitore || '').trim().toUpperCase();
+    if (scoped && !supplier || !scoped && /^\d{1,7}$/.test(codice)) return null;
+    const key = JSON.stringify([table,codice,supplier]);
+    if (!commercialCatalog.has(key)) {
+        commercialCatalog.set(key, (async () => {
+            let query = supabase.from(table).select(color ? 'nome,' + color : 'nome').eq('ean',codice);
+            if (scoped) query = query.eq('fornitore',supplier);
+            const {data,error} = await query.limit(16);
+            if (error) throw error;
+            const labels = new Map((data || []).filter(r=>r.nome?.trim()).map(r=>[
+                JSON.stringify([r.nome.trim().toUpperCase(),String(r[color] || '').trim().toUpperCase()]),
+                {nome:r.nome,colore:r[color]}
+            ]));
+            return labels.size === 1 ? labels.values().next().value : null;
+        })().catch(() => { commercialCatalog.delete(key); return null; }));
+    }
+    return commercialCatalog.get(key);
+}
+
 async function dbGetComponentByEan(ean, supplier = null) {
     // Skip se l'ean è palesemente non valido (vuoto o troppo "strano")
     if (!ean || typeof ean !== 'string' || ean.trim() === '') return null;
@@ -1543,6 +1571,7 @@ window.SupabaseDB = {
     deleteArticoloAggiunto: dbDeleteArticoloAggiunto,
     // Components
     getComponentByEan: dbGetComponentByEan,
+    getCommercialComponent: dbGetCommercialComponent,
     searchComponents: dbSearchComponents,
     // GPO
     getGpoMappings: dbGetGpoMappings,

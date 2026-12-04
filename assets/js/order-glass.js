@@ -83,7 +83,8 @@
         const M = typeof window !== 'undefined' ? window.MontaggioExport : null;
         return [...hardware,...extras,...custom,...upgrades,...services].map(r => {
             if (!M?.nomeCommerciale || r.kind === 'service') return r;
-            const title = r.nomeCommerciale || M.nomeCommerciale(r.title,r.ean) || 'Nome commerciale da verificare';
+            const title = r.nomeCommerciale || M.nomeCommercialeVerificato?.(r.tipo,r.fornitore,r.ean) ||
+                M.nomeCommerciale(r.title,r.ean) || M.specificaComponente?.(r.tipo,r.ean) || 'Nome commerciale da verificare';
             return {...r,title,coloreProdotto:r.coloreProdotto || M.coloreCommerciale(r.tipo,title,r.ean)};
         });
     }

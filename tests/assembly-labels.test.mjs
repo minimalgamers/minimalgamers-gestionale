@@ -103,6 +103,10 @@ test('rosa e ambigui: colore esplicito del case, mai GPU/MOBO usate per dedurlo'
     assert.equal(M.coloreCommerciale('COOLER','Example Hydro 360','AIO-360','WHITE'),'Bianco');
     assert.equal(M.coloreCommerciale('SSD','WD Black SN850X','SSD-1'),'');
     assert.equal(M.coloreCommerciale('GPU','PowerColor Red Devil Radeon RX 9070 XT','GPU-1'),'');
+    assert.equal(M.nomeCommercialeVerificato('GPU','OMEGA','VCG507012TFXPB1'),'PNY GeForce RTX 5070 Triple Fan 12 GB');
+    assert.equal(M.nomeCommercialeVerificato('GPU','OMEGA','VCG507012TFXPB1-O'),'');
+    assert.equal(M.specificaComponente('CASE','CASE ATX WHITE'),'Case ATX · modello da definire');
+    assert.equal(M.specificaComponente('COOLER','DISSIPATORE A LIQUIDO 360MM (AMAZON) BIANCO'),'Dissipatore a liquido 360 mm · modello da definire');
     assert.equal(M.nomeColore('PINK'),'ROSA (PINK)');
     assert.equal(M.colore('WHITE o BLACK'),'');assert.equal(M.colore('PINK o WHITE'),'');
     assert.equal(M.coloreCase([{type:'GPU',name:'WHITE'},{type:'MOBO',name:'BLACK'}]),'');

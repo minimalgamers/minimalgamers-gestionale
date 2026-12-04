@@ -504,6 +504,7 @@
             chiave(m?.codice) === chiave(scelta.ean) && String(m?.fornitore || '').toUpperCase().trim() === String(scelta.fornitore || '').toUpperCase().trim() &&
             Number(m?.quantita || 1) === Number(scelta.quantita || 1);
     }
+    const nomeSceltaManuale = scelta => scelta?.fonte === 'manuale' ? scelta.descrizione : '';
     const acquistoSnapshot = orderId => proprietaOrdine(orderId)._acquisto_confermato_gestionale || pcAutomatico(stato.dati,orderId)?.snapshot_acquisto || null;
     function chiaveCostoOrdine(tipo, ean, fornitore) {
         return `${TIPI[tipo] || tipo}|${chiave(ean)}|${String(fornitore || '').toUpperCase().trim()}`;
@@ -1981,7 +1982,8 @@
             const salvatoRiga = componentiSalvati(orderId).find(x => x.type === tipo && chiave(x.ean) === chiave(man.ean));
             // Il codice del case base identifica la distinta. Un nome recuperato per somiglianza non lo sostituisce.
             const nomeCaseBase = tipo === 'CASE' && /^(?:CASE ATX|NOUA (?:FLOW|VITRA|VISION))(?: (?:WHITE|BLACK|BIANCO|NERO))?$/i.test(String(man.ean || '').trim()) ? man.ean : '';
-            const descrizione = nomeCaseBase || stessoCodice(vStesso && vStesso.manuale) || stessoCodice(pRiga && pRiga.manuale) ||
+            const descrizione = nomeSceltaManuale(sceltaEsplicitaAcquisto(orderId,{tipo,...man})) ||
+                nomeCaseBase || stessoCodice(vStesso && vStesso.manuale) || stessoCodice(pRiga && pRiga.manuale) ||
                 (sch && sch.descrizione) || (delCodice && delCodice.descrizione) || (salvatoRiga && salvatoRiga.name) || man.nome;
             const ref = componente?.id != null && identitaAcquisto({id:orderId}, {tipo,...man,quantita}, componente);
             const esclusa = !!ref && esclusioneAcquisto(ref, proprietaOrdine(orderId)[K_ESCLUSIONI_ACQUISTO]);
@@ -3828,12 +3830,13 @@
                 const vago = fornitoreVago(r.fornitore);
                 const automatico = pezzoAutoDelTipo(auto, r.tipo);
                 const sceltaEsplicita = sceltaEsplicitaAcquisto(s.id,r,salvati);
+                const nomeManuale = nomeSceltaManuale(sceltaEsplicita);
                 const pianoSuperato = !!sceltaEsplicita && !pianoRispettaSceltaEsplicita(s.id,r,automatico,salvati);
-                if (pianoSuperato && !aTerra) {
+                if ((nomeManuale || pianoSuperato) && !aTerra) {
                     const a = offertaSceltaSalvata(dati, r, quantita);
                     aggiungi(categoria, { sceltaSalvata:true, fornitore:r.fornitore, codice:r.ean, quantita, offerta:a,
                         ean:a?.ean, mpn:a?.mpn, prezzoListino:a?.prezzo_listino,
-                        descrizione:nomeAcquisto(r.ean,[a?.descrizione,salvato?.name,sceltaEsplicita.descrizione,r.nome],categoria),
+                        descrizione:nomeManuale || nomeAcquisto(r.ean,[a?.descrizione,salvato?.name,sceltaEsplicita.descrizione,r.nome],categoria),
                         requisito:sceltaEsplicita.descrizione, costo:a?.costo ?? r.costo ?? null, stimato:!a,
                         disponibilita:a?.disponibilita || '', pezzo }, s.nome);
                     continue;
@@ -4397,6 +4400,7 @@
             ? `<button type="button" class="acc-rf-azione" ${aggregata?`data-rf-cambia-gruppo="${indici}"`:`data-rf-cambia="${r.n}"`} title="Apri il Buyer Desk. La sostituzione si salva nelle distinte dei PC selezionati dopo la conferma.">🔁 ${compatta?'Cambia fornitore':'Cambia dal Buyer Desk'}</button>`
             : '';
         const altreAzioni = [
+            !magazzino && modificabili.some(p=>p.componentId != null) ? `<button type="button" class="acc-rf-azione" data-rf-modifica-prodotto="${indici}">Modifica prodotto</button>` : '',
             r.link ? `<a class="acc-rf-azione" href="${esc(r.link.url)}" target="_blank" rel="noopener" title="${esc(r.link.url)}">🛒 ${esc(r.link.testo)}</a>` : '',
             r.idManuale ? `<button type="button" class="acc-rf-azione" data-rf-rimuovi-manuale="${esc(r.idManuale)}">Rimuovi dalla bozza</button>` : '',
             r.pezzi?.length && !magazzino ? `<button type="button" class="acc-rf-azione acc-rf-trash" ${aggregata?`data-rf-escludi-gruppo="${indici}"`:`data-rf-escludi="${r.n}"`} title="Esclude questi ${r.quantita} pezzi solo dagli acquisti. La distinta di montaggio resta invariata.">🗑 Escludi dagli acquisti</button>` : ''
@@ -5014,6 +5018,10 @@
             const gruppo=bersaglioReferenzaVista(r,b.dataset.rfCambiaGruppo);
             if(gruppo)apriCambio(gruppo);
         }));
+        tutti('[data-rf-modifica-prodotto]').forEach(b => b.addEventListener('click', () => {
+            const riga = bersaglioReferenzaVista(r,b.dataset.rfModificaProdotto);
+            if (riga) modificaProdottoNelleDistinte(riga,riga.pezzi).catch(e=>avvisa(e.message,'error'));
+        }));
         tutti('[data-rf-ricalcola]').forEach(b => b.addEventListener('click', () => renderRiepilogoAuto(true)));
         tutti('[data-rf-email]').forEach(b => b.addEventListener('click', async () => {
             b.disabled=true;
@@ -5239,7 +5247,7 @@
             throw new Error('Pezzo già ordinato: usa lo storico acquisti');
         const plan = { expected: { id: c.id ?? null, type:c.type, ean:c.ean, supplier:c.supplier || '', quantity:Number(c.quantity) || 1 },
             replacement: { ean:d.codice, name:d.descrizione || d.codice, supplier:d.fornitore, quantity:Math.max(1,Number(d.quantita) || Number(c.quantity) || 1) }, source };
-        const ambito = source === 'allocation_plan' ? {foglio:p.foglio, chiaveAcquisto:p.chiaveAcquisto} : {};
+        const ambito = ['allocation_plan','manuale'].includes(source) ? {foglio:p.foglio, chiaveAcquisto:p.chiaveAcquisto} : {};
         const result = await window.SupabaseDB.replacePurchaseComponent(String(p.id), {...plan,...ambito});
         if (!result?.component || chiave(result.component.ean) !== chiave(d.codice) ||
             String(result.component.supplier || '').toUpperCase() !== String(d.fornitore || '').toUpperCase() ||
@@ -5328,19 +5336,37 @@
     }
 
     async function apriModificaManuale(id,r) {
-        const p = bersaglioDallaScheda(id,r);
-        const box = await finestra(`Modifica a mano · ${esc(r.tipo)}`,
+        return modificaProdottoNelleDistinte(r,[bersaglioDallaScheda(id,r)]);
+    }
+
+    async function modificaProdottoNelleDistinte(r, pezzi) {
+        const candidati = pezzi.filter(p=>p.componentId != null && !p.personalizzato);
+        if (!candidati.length) throw new Error('Riga cambiata o ambigua: aggiorna il riepilogo.');
+        const singola = candidati.length === 1;
+        const etichetta = p => `${esc(p.ordine)} · E${esc(p.foglio)} · ${p.quantita} × ${esc(p.nome || p.ean)}`;
+        const elenco = singola ? `<p>${etichetta(candidati[0])}</p>` :
+            '<p>Seleziona le distinte da aggiornare.</p>' + candidati.map((p,i)=>
+                `<label class="acc-acq-pc"><input type="checkbox" data-modifica-pc="${i}"> ${etichetta(p)}</label>`).join('');
+        const box = await finestra('Modifica prodotto',
             `<label>Descrizione <input data-nome maxlength="240" value="${esc(r.descrizione || r.nome)}"></label>` +
             `<label>Fornitore <input data-fornitore maxlength="100" value="${esc(r.fornitore)}"></label>` +
-            '<label>Codice fornitore (facoltativo) <input data-codice maxlength="180"></label>' +
-            '<p>La modifica vale per la distinta di questo PC. Il costo si può inserire dalla scheda.</p>',
-            'Salva nella distinta','Annulla');
+            '<label>Codice del prodotto (facoltativo) <input data-codice maxlength="180"></label>' +
+            '<p>Nome e fornitore vengono aggiornati in Acquisti e nelle distinte selezionate.</p>' + elenco +
+            '<p data-modifica-errore role="alert"></p>',
+            'Salva modifica','Annulla', corpo=>{
+                corpo.closest('.acc-finestra-box').querySelector('[data-si]').addEventListener('click', e=>{
+                    if (corpo.querySelector('[data-nome]').value.trim() && corpo.querySelector('[data-fornitore]').value.trim() &&
+                        (singola || corpo.querySelector('[data-modifica-pc]:checked'))) return;
+                    e.stopImmediatePropagation();
+                    corpo.querySelector('[data-modifica-errore]').textContent = 'Inserisci descrizione e fornitore e seleziona almeno una distinta.';
+                },true);
+            });
         if (!box) return;
         const descrizione=box.querySelector('[data-nome]').value.trim();
         const fornitore=box.querySelector('[data-fornitore]').value.trim().toUpperCase();
-        if (!descrizione || !fornitore) throw new Error('Inserisci descrizione e fornitore');
         const codice=box.querySelector('[data-codice]').value.trim() || descrizione.slice(0,180);
-        await salvaCambiAcquisto([{p,d:{codice,descrizione,fornitore,quantita:p.quantita}}],'manuale');
+        const scelti = singola ? candidati : [...box.querySelectorAll('[data-modifica-pc]:checked')].map(b=>candidati[Number(b.dataset.modificaPc)]);
+        return salvaCambiAcquisto(scelti.map(p=>({p,d:{codice,descrizione,fornitore,quantita:p.quantita}})),'manuale');
     }
 
     async function escludiDallaScheda(id,r) {
@@ -5596,7 +5622,7 @@
             el.hidden = !testo;
         }
         const selettore = '[data-rf-applica-fornitore],[data-rf-applica],[data-rf-cambia],[data-rf-cambia-gruppo],' +
-            '[data-rf-escludi],[data-rf-escludi-gruppo],[data-rf-ripristina],[data-rf-forn],[data-rf-cat],[data-rf-email],[data-rf-ricalcola],[data-rf-registra],[data-rf-registra-fornitore],[data-rf-paga],[data-rf-annulla-acquisto]';
+            '[data-rf-modifica-prodotto],[data-rf-escludi],[data-rf-escludi-gruppo],[data-rf-ripristina],[data-rf-forn],[data-rf-cat],[data-rf-email],[data-rf-ricalcola],[data-rf-registra],[data-rf-registra-fornitore],[data-rf-paga],[data-rf-annulla-acquisto]';
         for (const b of document.querySelectorAll(selettore)) {
             if (s && !b.disabled) {
                 b.disabled = true;
@@ -5923,7 +5949,7 @@
         acquistoSnapshot, salvaConfermaCompleta,
         aggiornaEconomiaAperta,
         sostitutoDaVoce, rispettaScheda, coloreRispettato, marcaRispettata, cercaPerScelta, sceltaUguale, vocePerCodice,
-        K_ESCLUSIONI_ACQUISTO, sceltaEsplicitaAcquisto, pianoRispettaSceltaEsplicita, identitaAcquisto, esclusioneAcquisto, nomeAcquisto, rigaOrdinabile, propostaAcquisto,
+        K_ESCLUSIONI_ACQUISTO, sceltaEsplicitaAcquisto, nomeSceltaManuale, pianoRispettaSceltaEsplicita, identitaAcquisto, esclusioneAcquisto, nomeAcquisto, rigaOrdinabile, propostaAcquisto,
         bersaglioCambioPreciso, sostituisciAcquisto, modificaEsclusioneAcquisto, htmlEsclusioniAcquisto, confermaPropostaAcquisto, confermaProposteFornitore, statoConfermaProposte,
         pezzoDellaRiga, daOrdinare, testoOrdineFornitore, testoCategoria, htmlCategorieDaOrdinare, htmlLatoDaOrdinare,
         categoriaScheda, categoriaVoce, catturaScrivania, mostraModo, renderRiepilogoAuto, riepilogo,

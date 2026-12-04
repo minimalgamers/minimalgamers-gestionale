@@ -3781,6 +3781,9 @@ function identifyComponentTypeFromValue(value) {
 
 
 
+const escapeComponentMarkup = value => String(value ?? '').replace(/[&<>"']/g, char =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+
 async function loadManualOrderComponents(orderId) {
     const componentsContainer = document.getElementById(`components-${orderId}`);
     
@@ -3833,9 +3836,9 @@ async function loadManualOrderComponents(orderId) {
             <div class="component-row" data-order-id="${orderId}" data-component-type="${componentType}" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; transition: background 0.3s;">
                 <div style="flex: 1; overflow: hidden; display: flex; align-items: center; flex-wrap: nowrap;">
                     <strong style="color: #5dade2; font-size: 0.9em; white-space: nowrap;">${componentType}:</strong>
-                    <span data-order-id="${orderId}" data-component-type="${componentType}" data-original-value="${componentEan}" data-ean="${componentEan}" class="component-name-display" title="EAN: ${componentEan}" style="color: rgba(255,255,255,0.95); padding: 2px 4px; font-size: 0.88em; font-weight: 600; margin-left: 8px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Caricamento...</span>
+                    <span data-order-id="${orderId}" data-component-type="${componentType}" data-original-value="${escapeComponentMarkup(componentEan)}" data-ean="${escapeComponentMarkup(componentEan)}" class="component-name-display" title="EAN: ${escapeComponentMarkup(componentEan)}" style="color: rgba(255,255,255,0.95); padding: 2px 4px; font-size: 0.88em; font-weight: 600; margin-left: 8px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Caricamento...</span>
                 </div>
-                <span class="supplier-badge-clickable" data-order-id="${orderId}" data-component-type="${componentType}" data-supplier="${supplier || ''}" style="background: ${supplier ? supplierColor + '33' : 'rgba(149,165,166,0.2)'}; color: ${supplier ? supplierColor : '#95a5a6'}; padding: 2px 4px; border-radius: 4px; font-size: 0.75em; font-weight: 600; border: 1px solid ${supplier ? supplierColor + '66' : 'rgba(149,165,166,0.4)'}; min-width: 28px; text-align: center; display: inline-block; flex-shrink: 0; cursor: pointer;">${supplier ? getSupplierAbbreviation(supplier) : '--'}</span>
+                <span class="supplier-badge-clickable" data-order-id="${orderId}" data-component-type="${componentType}" data-supplier="${escapeComponentMarkup(supplier)}" style="background: ${supplier ? supplierColor + '33' : 'rgba(149,165,166,0.2)'}; color: ${supplier ? supplierColor : '#95a5a6'}; padding: 2px 4px; border-radius: 4px; font-size: 0.75em; font-weight: 600; border: 1px solid ${supplier ? supplierColor + '66' : 'rgba(149,165,166,0.4)'}; min-width: 28px; text-align: center; display: inline-block; flex-shrink: 0; cursor: pointer;">${supplier ? escapeComponentMarkup(getSupplierAbbreviation(supplier)) : '--'}</span>
             </div>
         `;
     }
@@ -4387,9 +4390,9 @@ async function renderComponentsFromDatabase(orderId, savedComponents, allItems =
             <div class="component-row" data-order-id="${orderId}" data-component-type="${component.type}" data-quantity="${Math.max(1, parseInt(component.quantity, 10) || 1)}" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; transition: background 0.3s;">
                 <div style="flex: 1; overflow: hidden; display: flex; align-items: center; flex-wrap: nowrap;">
                     <strong style="color: #5dade2; font-size: 0.9em; white-space: nowrap;">${component.type}${Number(component.quantity) > 1 ? ` ×${Number(component.quantity)}` : ''}:</strong>
-                    <span data-order-id="${orderId}" data-component-type="${component.type}" data-original-value="${ean}" data-ean="${ean}" class="component-name-display" title="EAN: ${ean}" style="color: rgba(255,255,255,0.95); padding: 2px 4px; font-size: 0.88em; font-weight: 600; margin-left: 8px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Caricamento...</span>
+                    <span data-order-id="${orderId}" data-component-type="${component.type}" data-original-value="${escapeComponentMarkup(ean)}" data-ean="${escapeComponentMarkup(ean)}" class="component-name-display" title="EAN: ${escapeComponentMarkup(ean)}" style="color: rgba(255,255,255,0.95); padding: 2px 4px; font-size: 0.88em; font-weight: 600; margin-left: 8px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Caricamento...</span>
                 </div>
-                <span class="supplier-badge-clickable" data-order-id="${orderId}" data-component-type="${component.type}" data-supplier="${supplier || ''}" style="background: ${supplier ? supplierColor + '33' : 'rgba(149,165,166,0.2)'}; color: ${supplier ? supplierColor : '#95a5a6'}; padding: 2px 4px; border-radius: 4px; font-size: 0.75em; font-weight: 600; border: 1px solid ${supplier ? supplierColor + '66' : 'rgba(149,165,166,0.4)'}; min-width: 28px; text-align: center; display: inline-block; flex-shrink: 0; cursor: pointer;">${supplier ? getSupplierAbbreviation(supplier) : '--'}</span>
+                <span class="supplier-badge-clickable" data-order-id="${orderId}" data-component-type="${component.type}" data-supplier="${escapeComponentMarkup(supplier)}" style="background: ${supplier ? supplierColor + '33' : 'rgba(149,165,166,0.2)'}; color: ${supplier ? supplierColor : '#95a5a6'}; padding: 2px 4px; border-radius: 4px; font-size: 0.75em; font-weight: 600; border: 1px solid ${supplier ? supplierColor + '66' : 'rgba(149,165,166,0.4)'}; min-width: 28px; text-align: center; display: inline-block; flex-shrink: 0; cursor: pointer;">${supplier ? escapeComponentMarkup(getSupplierAbbreviation(supplier)) : '--'}</span>
             </div>
         `;
     }
@@ -4534,6 +4537,7 @@ async function loadProductNamesForEANs(orderId, orderItems = []) {
     const ordineSalvato = processedOrdersCache[orderId] || null;
     const daConfiguratore = !!(ordineSalvato && window.BuildConfiguratore &&
         window.BuildConfiguratore.eConfigConfiguratore(ordineSalvato.configName));
+    const nomiManuali = new Set();
 
     for (const display of displays) {
         if (display.closest('.component-row')?.dataset.accPaid === '1') continue;
@@ -4541,6 +4545,15 @@ async function loadProductNamesForEANs(orderId, orderItems = []) {
         const ean = String(eanRaw || '').trim();
         const displayEan = ean;
         const componentType = display.dataset.componentType;
+        const fornitore = display.closest('.component-row')?.querySelector('[data-supplier]')?.dataset.supplier || '';
+        const acc = window.AccoppiamentoAuto;
+        const nomeManuale = acc?.nomeSceltaManuale?.(acc.sceltaEsplicitaAcquisto(orderId,{tipo:componentType,ean:displayEan,fornitore}));
+        if (nomeManuale) {
+            display.textContent = nomeManuale;
+            display.title = `Codice: ${displayEan} · ${fornitore}`;
+            nomiManuali.add(display);
+            continue;
+        }
 
         // Ripara la presentazione delle righe storiche col codice del bundle,
         // anche quando product_name contiene gia' il titolo sbagliato del PC.
@@ -4751,7 +4764,7 @@ async function loadProductNamesForEANs(orderId, orderItems = []) {
     // Restano nel dato salvato; modelli, codici e fornitori rimangono leggibili.
     if (window.MontaggioExport) {
         displays.forEach(d => {
-            if (d.closest('.component-row')?.dataset.accPaid === '1') return;
+            if (nomiManuali.has(d) || d.closest('.component-row')?.dataset.accPaid === '1') return;
             if (d.textContent && d.textContent !== 'Caricamento...') {
                 d.textContent = window.MontaggioExport.descrizioneHardware(d.textContent);
             }
@@ -4797,14 +4810,14 @@ async function loadProductNamesForEANs(orderId, orderItems = []) {
                 const componenti = Array.from(displays).map(d => ({tipo:d.dataset.componentType,ean:d.dataset.ean,nome:d.textContent}));
                 caseColor = M.coloreCase(componenti, order, saved) || caseColor;
                 displays.forEach(d => {
-                    if (String(d.dataset.componentType || '').toUpperCase() === 'CASE' && d.textContent && d.textContent !== 'Caricamento...') {
+                    if (!nomiManuali.has(d) && String(d.dataset.componentType || '').toUpperCase() === 'CASE' && d.textContent && d.textContent !== 'Caricamento...') {
                         d.textContent = M.descrizioneCase(d.textContent, caseColor);
                     }
                 });
             }
             displays.forEach(d => {
                 const type = String(d.dataset.componentType || '').toUpperCase();
-                if (type !== 'GPU' && type !== 'SSD' && type !== 'MOBO') return;
+                if (nomiManuali.has(d) || (type !== 'GPU' && type !== 'SSD' && type !== 'MOBO')) return;
                 const cur = d.textContent || '';
                 if (!cur || cur === 'Caricamento...') return;
                 // La regola GPU/MOBO bianco/nero resta quella concordata.

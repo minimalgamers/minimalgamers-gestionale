@@ -112,6 +112,8 @@
     }
     function nomeCommerciale(nome, codice) {
         const n = descrizioneHardware(nome).replace(/\s+\(EAN\s*[:#]?\s*\d{8,14}\)\s*$/i, '').trim();
+        if (/\bdeepcool\b.*\bAG300 G2(?=\s*(?:[,;|)]|$))/i.test(n) ||
+            /^(?:R-AG300-BKAMMG2|6933412730194)$/i.test(String(codice || '').trim())) return 'DeepCool AG300 G2';
         if (!n || /^(?:n\/?d|generico|da verificare|sconosciuto|[-—]+)$/i.test(n)) return '';
         if (/^(?:SKU|EAN|GTIN|MPN|CODICE)\s*[:#]?\s*\S+$/i.test(n)) return '';
         if (/^(?:case\s+atx|dissipatore(?:\s+a\s+liquido)?)(?:\s*[:—-]|\s*(?:\d+\s*mm|black|white|nero|bianco)\b|$)/i.test(n)) return '';
@@ -120,6 +122,8 @@
     const nomiVerificati = {
         'PSU:ABACO:SAMAB850BK': 'SAMA B850 850 W 80 Plus Bronze',
         'COOLER:ABACO:DPAG300G2': 'DeepCool AG300 G2',
+        'COOLER:ED SYSTEM:1808170': 'DeepCool AG300 G2',
+        'COOLER:100MEGA:CHLDPC1191': 'DeepCool AG300 G2',
         'MOBO:OMEGA:90-MXBMS0-A0UAYZ': 'ASRock B650M-H/M.2+',
         'GPU:OMEGA:VCG507012TFXPB1': 'PNY GeForce RTX 5070 Triple Fan 12 GB',
         'MOBO:OMEGA:90-MXBDJ0-A0UAYZ': 'ASRock B550M-HDV',
@@ -140,16 +144,18 @@
     function coloreCommerciale(tipo, nome, codice, scelta) {
         const t = categoria(tipo);
         if (t === 'PSU' && /^SAMAB850BK$/i.test(codice || '') && /^SAMA B850\b/i.test(nome || '')) return 'Nero';
+        if (t === 'COOLER' && /^(?:R-AG300-BKAMMG2|6933412730194)$/i.test(codice || '')) return 'Nero';
         const colori = [
-            [/\b(?:bianc[oa]|white|snow)\b/i,'Bianco'], [/\b(?:ner[oa]|black)\b/i,'Nero'],
+            [/\b(?:bianc[oa]|white|snow|bil[aeiy])\b/i,'Bianco'], [/\b(?:ner[oa]|black|cern[aeiy])\b/i,'Nero'],
             [/\b(?:rosa|pink)\b/i,'Rosa'], [/\b(?:ross[oa]|red)\b/i,'Rosso'],
             [/\b(?:blu|blue)\b/i,'Blu'], [/\b(?:verd[ea]|green)\b/i,'Verde'],
             [/\b(?:grigi[oa]|gray|grey|grafite|graphite)\b/i,'Grigio'],
             [/\b(?:argento|silver)\b/i,'Argento'], [/\b(?:beige|sabbia|sand)\b/i,'Beige']
         ];
         const traduci = value => {
-            if (/\bpanda\b/i.test(value || '')) return 'Bianco e nero';
-            const trovati = colori.filter(([pattern]) => pattern.test(value || ''));
+            const testo = String(value || '').normalize('NFD').replace(/\p{M}/gu, '');
+            if (/\bpanda\b/i.test(testo)) return 'Bianco e nero';
+            const trovati = colori.filter(([pattern]) => pattern.test(testo));
             return trovati.length === 1 ? trovati[0][1] : '';
         };
         if (/^(?:CASE|COOLER|VENTOL[AE]|FAN|GPU|MOBO|RAM|PSU|MONITOR|KIT GAMING)$/.test(t)) {

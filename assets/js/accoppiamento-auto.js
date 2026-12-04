@@ -2055,7 +2055,8 @@
             const coloreSalvato = sceltaColore && String(sceltaColore.codice || '').trim().toUpperCase() === String(man.ean || '').trim().toUpperCase()
                 && String(sceltaColore.fornitore || '').trim().toUpperCase() === String(man.fornitore || '').trim().toUpperCase()
                 && (man.ean || sceltaColore.nome === salvatoRiga?.name) ? sceltaColore.colore : '';
-            const coloreProdotto = M?.coloreCommerciale?.(tipo, nomeCommerciale || descrizione, man.ean, coloreSalvato);
+            const coloreProdotto = M?.coloreCommerciale?.(tipo, descrizione, man.ean)
+                || M?.coloreCommerciale?.(tipo, salvatoRiga?.name || man.nome, man.ean, coloreSalvato);
             const ref = componente?.id != null && identitaAcquisto({id:orderId}, {tipo,...man,quantita}, componente);
             const esclusa = !!ref && esclusioneAcquisto(ref, proprietaOrdine(orderId)[K_ESCLUSIONI_ACQUISTO]);
             // La fonte del prezzo non cambia l'identità salvata della riga (né la chiave del costo manuale).

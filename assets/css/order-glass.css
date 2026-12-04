@@ -145,3 +145,6 @@ body.mg-glass-desk #processed-container > .order-card {scroll-margin-top:220px;m
  #add-manual-order-popup .manual-component-wrapper{min-width:0;}
  #manual-build-extras{grid-template-columns:1fr;}
 }
+
+.mg-inventra-link { display:inline-flex; align-items:center; min-height:40px; padding:6px 14px; border:1px solid #256247; border-radius:10px; background:#daf0e3; color:#184632; font-weight:700; text-decoration:none; }
+.mg-inventra-link:hover { background:#c7e9d8; }

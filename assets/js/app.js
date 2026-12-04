@@ -3213,6 +3213,7 @@ async function renderProcessedOrders(ordersMap) {
     
     if (ordersToRender.size === 0) {
         container.innerHTML = '<p style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align:center; width:100%; color: rgba(255,255,255,0.7); font-size: 1.5rem;">Nessun ordine elaborato.</p>';
+        window.AccoppiamentoAuto?.barraScrivania?.();
         updateSupplierSummaryButtonVisibility();
         return;
     }
@@ -3451,6 +3452,7 @@ async function renderProcessedOrders(ordersMap) {
     }
     
     
+    if (renderToken !== processedRenderToken) return;
     if (filteredCount === 0) {
         if (selectedOperator) {
             container.innerHTML = `<p style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align:center; width:100%; color: rgba(255,255,255,0.7); font-size: 1.5rem;">Nessun ordine assegnato a ${selectedOperator}.</p>`;
@@ -3459,6 +3461,7 @@ async function renderProcessedOrders(ordersMap) {
         }
     }
 
+    window.AccoppiamentoAuto?.barraScrivania?.();
     updateSupplierSummaryButtonVisibility();
     
     

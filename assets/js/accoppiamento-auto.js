@@ -2442,10 +2442,14 @@
         b.dataset.scrivania = String(n);
         b.innerHTML = `<button type="button" class="acc-btn-aggiorna" title="Listini dei fornitori di adesso e pezzi migliori con le regole di sempre, per i PC non ancora acquistati">🔄 AGGIORNA PREZZI PRODOTTO</button>` +
             `<button type="button" class="acc-btn-conferma" title="Hai comprato i pezzi dei PC di questa scrivania: i prezzi pagati restano nei conti">✅ CONFERMA ACQUISTO PEZZI</button>` +
+            '<button type="button" class="acc-btn-inventra" title="Collega in blocco gli ordini con acquisto confermato di questa scrivania">Invia confermati a INVENTRA</button>' +
             `<span class="acc-barra-stato">Scrivania E${n}</span>`;
         cont.insertBefore(b, cont.firstChild);
         b.querySelector('.acc-btn-aggiorna').addEventListener('click', () => aggiornaScrivania(n, b));
         b.querySelector('.acc-btn-conferma').addEventListener('click', () => confermaScrivania(n, b));
+        b.querySelector('.acc-btn-inventra').addEventListener('click', () => {
+            window.open(`https://inventra.minimalgamers.it/#collega-scrivania=${n}`, '_blank', 'noopener,noreferrer');
+        });
     }
 
     // Finestra con due pulsanti; risolve con il contenitore se si preme il primo, con null altrimenti

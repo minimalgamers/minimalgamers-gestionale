@@ -1247,6 +1247,9 @@ async function loadComponentsForOrder(orderId, baseComponents, variants = {}, al
         } else if (upperKey.includes('RAM') || upperKey.includes('MEMORIA')) {
             
             componentType = 'RAM';
+        } else if (/\b(?:MOUSE|TASTIERA|KEYBOARD)\b/.test(upperKey)) {
+            // 16/12 (SETUP BLACK FREEZER): «RAMPAGE KYZAR WHITE» contiene «RAM»; il mouse e' del kit, non la memoria.
+            componentType = 'KIT GAMING';
         } else {
             
             

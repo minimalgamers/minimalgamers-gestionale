@@ -248,6 +248,9 @@ function resolveVariantTypeFromKeyAndValue(key, value) {
         componentType = 'RAM';
     } else if (upperKey.includes('SSD') && !upperKey.includes('ADDON')) {
         componentType = 'SSD';
+    } else if (/\b(?:MOUSE|TASTIERA|KEYBOARD)\b/.test(upperKey)) {
+        // 16/12 (SETUP BLACK FREEZER): «RAMPAGE KYZAR WHITE» contiene «RAM»; il mouse e' del kit, non la memoria.
+        componentType = 'KIT GAMING';
     } else {
         componentType = identifyComponentTypeFromValue(value);
     }

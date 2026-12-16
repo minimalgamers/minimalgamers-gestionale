@@ -543,6 +543,8 @@ const CASE_TOP_CONFIGS = new Set([
     'PC GAMING VALHALLA', 'PC GAMING ALCARAZ', 'PC GAMING RAPTOR', 'PC GAMING CENTURION',
     'PC GAMING BERSERKER', 'PC GAMING SPARTAN', 'PC GAMING NEUTRON', 'PC GAMING ARES',
     'PC GAMING ACHILLES', 'PC GAMING APOCALYPSE', 'SETUP SINNER',
+    // 16/12: i BLACK FREEZER hanno le opzioni CASE di SINNER (MINIMAL CASE BLACK/WHITE - 3x RGB di serie)
+    'SETUP BLACK FREEZER', 'PC GAMING BLACK FREEZER',
     '[PC+MONITOR+KIT] PC GAMING', '[PC+MONITOR+KIT] PC GAMING ARC A770', '[PC+MONITOR+KIT] PC GAMING RTX 5070',
 ]);
 const CASE_ECONOMY_CONFIGS = new Set([
@@ -3946,6 +3948,9 @@ async function loadComponentsForOrder(orderId, baseComponents, variants = {}, al
             componentType = 'RAM';
         } else if (upperKey.includes('SSD') && !upperKey.includes('ADDON')) {
             componentType = 'SSD';
+        } else if (/\b(?:MOUSE|TASTIERA|KEYBOARD)\b/.test(upperKey)) {
+            // 16/12 (SETUP BLACK FREEZER): «RAMPAGE KYZAR WHITE» contiene «RAM»; il mouse e' del kit, non la memoria.
+            componentType = 'KIT GAMING';
         } else {
             componentType = identifyComponentTypeFromValue(value);
         }

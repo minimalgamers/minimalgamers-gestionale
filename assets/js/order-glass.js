@@ -108,9 +108,10 @@
             const modificaDistinta=r.kind==='hardware' && r.componentId!=null &&
                 !r.replaced && !input.conti.confermato && !input.auto?.solo_contabile;
             const n=list.indexOf(r);
+            const richiesta=istruzioni.find(v=>v.riga && v.riga===String(r.componentId) && v.tipo===r.tipo);
             const costLabel=referenceCost(r) ? referenceLabel(r)+'; '+(r.riferimento?.nota || '') : ['acquistato','magazzino'].includes(r.fonte) ? 'Prezzo pagato / prelevato' : 'Costo netto della riga';
             return `<tr class="mg-ledger-row${r.delta > .01 ? ' mg-price-up' : ''}"><td data-label="Tipo"><b>${esc(r.labelTipo || r.tipo)}</b></td>` +
-                `<td class="mg-ledger-product" data-label="Componente"><strong>${esc(r.title)}</strong>` +
+                `<td class="mg-ledger-product" data-label="Componente">${richiesta?`<strong>Montaggio · ${esc(richiesta.nome)} ${esc(richiesta.colore||'')}</strong><small class="mg-ledger-alert">Riga acquisto da verificare · ${esc(r.title)}</small>`:`<strong>${esc(r.title)}</strong>`}` +
                 `<small>${q>1 ? `${q} pezzi · ` : ''}${r.coloreProdotto ? esc('Colore: ' + r.coloreProdotto) + ' · ' : ''}${esc(r.ean || '')}${r.kind==='extra' || r.kind==='custom' ? ' · Extra' : ''}${r.customerPaid ? ' · Upgrade pagato dal cliente' : ''}</small>` +
                 (r.proposto ? `<small>Salvato: ${esc(r.salvato.fornitore)} · ${esc(r.salvato.nome || r.salvato.descrizione || r.salvato.ean)} · ${money(r.salvato.costo)}. Cambio non ancora applicato.</small>` : '') +
                 (r.replaced ? '<small class="mg-ledger-alert">Sostituito dall’upgrade: non montare. Costo precedente conservato.</small>' : '') +
@@ -134,6 +135,13 @@
         };
         // Sorted views retain original row objects and indexes for edits.
         const ordered=[...higher,...rest];
+        const piano=input.verifica;
+        const istruzioni=Array.isArray(piano?.voci) && !input.auto?.solo_contabile ? piano.voci.filter(v=>
+            v && typeof v.nome==='string' && (!v.riga || list.some(r=>r.kind==='hardware' &&
+              String(r.componentId)===v.riga && r.tipo===v.tipo && r.ean===v.codice))) : [];
+        const pannello=istruzioni.length ? '<div class="mg-glass-warnings"><b>Montaggio · configurazione cliente</b>'+
+            istruzioni.map(v=>`<p><b>${esc(v.tipo)} · ${esc(v.nome)} ${esc(v.colore||'')}</b> · ${esc(v.fonte)} ${esc(v.nota||'')}</p>`).join('')+
+            '</div>' : '';
         const label=venditaMancante ? status : stale ? 'Listini non aggiornati' : referenceOnly && complete ? 'Stima di riferimento' : profit===0 && complete ? 'In pareggio' : {unknown:'Da verificare',negative:'In perdita',warning:'Sotto obiettivo',positive:'Positivo'}[state];
         return {list, state, label, stale, input, html:`<section class="mg-glass-account" aria-label="Controllo costi ordine">` +
             `<div class="mg-glass-identity"><div><strong class="mg-glass-customer">${esc(input.cliente || '')}</strong><small>${input.vendita?.data ? 'Venduto il '+date(input.vendita.data) : ''}</small></div>` +
@@ -144,7 +152,7 @@
             `<div><small>${stale?'Stima con listini non aggiornati':'Utile SRL stimato'}</small><strong>${money(profit)}</strong><span>${input.conti.confermato ? 'Costi acquistati conservati' : 'Sul ricavo di questo ordine'}</span></div>` +
             `<div class="mg-glass-status ${state}" role="status"><b>${esc(status)}</b><small>${input.nMancanti ? input.nMancanti+' costi da completare' : venditaMancante ? 'L’utile richiede il totale di vendita' : unquoted ? unquoted+' riferimenti di costo · confermare prima dell’acquisto' : 'Conto completo nelle fonti in basso'}</small></div></div>` +
             (stale ? `<div class="mg-glass-warnings" role="alert"><p><b>Listini fermi al ${date(freshnessState.last)}.</b> Aggiorna i listini prima di valutare costi, utile e limiti di spesa. Le quotazioni mancanti possono dipendere dal mancato aggiornamento; i prezzi pagati registrati restano conservati.</p></div>` : '') +
-            (input.noticeHtml || '') + (input.avvisi?.length ? `<div class="mg-glass-warnings" role="alert">${input.avvisi.map(a=>`<p>${esc(a)}</p>`).join('')}</div>` : '') +
+            pannello + (input.noticeHtml || '') + (input.avvisi?.length ? `<div class="mg-glass-warnings" role="alert">${input.avvisi.map(a=>`<p>${esc(a)}</p>`).join('')}</div>` : '') +
             (input.piano ? `<div class="mg-glass-increases"><b>Piano di acquisto di oggi · ${input.piano.proposte.length} cambi proposti</b><small>Utile calcolato sulle proposte evidenziate. Distinta salvata: ${money(input.piano.costoSalvato)}. Pezzi pagati e costi fissi conservati.</small><div class="mg-glass-actions"><button type="button" data-glass-plan>Rivedi e conferma i componenti proposti</button></div></div>` : '') +
             `<div class="mg-glass-increases"><b>${higher.length ? `${higher.length} voci sopra riferimento · +${money(delta)} netti` : 'Nessun aumento verificabile sui riferimenti disponibili'}</b>` +
             `<small>Confronto ${input.auto?.configuratore ? 'lista configuratore' : 'Excel build'} su ${covered} di ${list.length} voci. I riferimenti disponibili non sono una fotografia dei costi alla vendita.</small></div>` +

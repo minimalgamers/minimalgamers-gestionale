@@ -170,3 +170,16 @@ test('known budgets and alternate quotations complete estimates without pretendi
  assert.doesNotMatch(r.html,/>In obiettivo</);assert.match(r.html,/>ACTION</);
  i.conti.righe[0].fonte='budget';assert.match(G.render(i).html,/Budget previsto/);
 });
+
+test('montaggio Shopify separato dal costo, vincolato alla riga e al codice',()=>{
+ const i=input();
+ i.conti.righe[0].componentId=42;
+ i.verifica={voci:[{riga:'42',codice:'GPU',tipo:'GPU',nome:'Modello richiesto',fonte:'#1234'},
+  {tipo:'WIFI',nome:'Adattatore <PCIe>',fonte:'#1234'}]};
+ const v=G.render(i);
+ assert.match(v.html,/Montaggio · Modello richiesto/);
+ assert.match(v.html,/Adattatore &lt;PCIe&gt;/);
+ assert.equal(v.list[0].costo,120);
+ i.conti.righe[0].ean='NUOVO';
+ assert.doesNotMatch(G.render(i).html,/Modello richiesto/);
+});

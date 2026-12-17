@@ -110,3 +110,13 @@ test('il clic WhatsApp verifica anche i pagamenti e blocca un catalogo non ancor
     assert.equal((html.match(/src="assets\/js\/upgrade-paid-sync\.js/g)||[]).length,1);
     assert.ok(html.indexOf('upgrade-paid-sync.js')<html.indexOf('assets/js/app.js?v='));
 });
+
+test('più pagamenti manuali sul PC originale senza duplicati né ambiguità', () => {
+    const manual = (id,name) => ({id,name:'#'+id,financial_status:'paid',line_items:[{id,quantity:1,price:'15',title:name}]});
+    const rows = [manual(81,'UPGRADE RAM 64GB #4800'),manual(82,'INTEGRAZIONE ASIAHORSE STRIMMER RGB #4800'),manual(83,'UPGRADE DA 1Tb a 4Tb di nvme m.2 #4800')];
+    const eventi = U.incassi([original(),...rows,rows[0],upgrade()]);
+    assert.equal(eventi.length,4);
+    assert.ok(eventi.every(x=>x.scheda==='80'));
+    assert.equal(U.incassi([original(2),...rows]).length,0);
+    assert.equal(U.incassi([original(),{...rows[0],financial_status:'refunded'},{...rows[1],cancelled_at:'oggi'},manual(84,'UPGRADE RAM #4800 #4900')]).length,0);
+});

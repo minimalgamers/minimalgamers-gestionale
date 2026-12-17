@@ -2101,6 +2101,12 @@
         let ordini = [];
         try { ordini = JSON.parse(sessionStorage.getItem('shopify_orders') || '[]'); } catch (e) { ordini = []; }
         const auto = pcContabile(dati, orderId);
+        const recenti = window.UpgradePaidSync?.ordiniRecenti?.() || ordini;
+        const extraShopify = (window.UpgradePaidSync?.incassi?.(recenti) || []).filter(u =>
+            u.scheda === String(orderId) && !(auto?.upgrade_pagati || []).some(a =>
+                a.ordine_upgrade === u.ordine_upgrade && a.valore === u.valore));
+        const avvisoShopify = extraShopify.length ? `<div class="acc-esito pos acc-upgrade-pagati">⬆ UPGRADE SHOPIFY PAGATI · ${extraShopify.map(u =>
+            esc(u.ordine_upgrade) + ' · ' + esc(u.valore) + (u.quantita > 1 ? ' × ' + u.quantita : '')).join(' · ')}</div>` : '';
         const vendita = prezzoVendita(orderId, ordini, auto, window.UpgradePaidSync?.ordiniRecenti?.());
         const riepilogoSpeditoMancante = !auto && ordini.some(o => String(o.id)===String(orderId).split('.')[0] && o.fulfillment_status==='fulfilled');
         const congelato = acquistoSnapshot(orderId);
@@ -2144,7 +2150,7 @@
         const venditaManualeMancante = !vendita && ordineManuale;
         if (!vendita && !venditaManualeMancante) {
             el.className = 'acc-utile';
-            el.innerHTML = rigaNonPagate(auto) + `<div class="riga"><span>Costo pezzi (manuale)</span><span class="forte">${eur(costo)}</span></div>` +
+            el.innerHTML = avvisoShopify + rigaNonPagate(auto) + `<div class="riga"><span>Costo pezzi (manuale)</span><span class="forte">${eur(costo)}</span></div>` +
                 `<div class="mancanti">Prezzo di vendita non trovato per questo ordine: utile non calcolabile.</div>` + avvisi;
             return;
         }
@@ -2258,7 +2264,7 @@
         ].filter(Boolean);
         const aperta = sezioni.some(x => x.id === sezioniAperte[orderId]) ? sezioniAperte[orderId] : null;
         el.innerHTML =
-            rigaUpgradeAttesa(orderId) + rigaNonPagate(auto) +
+            rigaUpgradeAttesa(orderId) + avvisoShopify + rigaNonPagate(auto) +
             (riepilogoSpeditoMancante ? '<div class="acc-esito" role="alert">Riepilogo costi della scheda spedita non disponibile: utile da verificare.</div>' : '') +
             (conti.upgradeRitirati ? '<div class="acc-esito" role="status">⚠ Pagamento upgrade modificato o ritirato: verificare cosa è stato acquistato e montato. Nessun movimento di magazzino automatico.</div>' : '') +
             (montaggio.length ? '<div class="acc-esito" role="status">⬆ Distinta di montaggio aggiornata · conto provvisorio, nuovi pezzi da verificare</div>' : '') +
@@ -2323,7 +2329,7 @@
             apriCambioPezzo(orderId, conti.righe[parseInt(b.dataset.cambia, 10)]);
         }));
         montaConto(u, [...avvisiAuto,...diversi.map(x=>`${x.tipo}: ${x.motivo || `nella scheda ${x.scheda}; da verificare ${x.giusto}`}`)],
-            rigaUpgradeAttesa(orderId)+rigaNonPagate(auto)+avvisoRif+
+            rigaUpgradeAttesa(orderId)+avvisoShopify + rigaNonPagate(auto)+avvisoRif+
             (conti.upgradeRitirati ? '<div class="mg-glass-warnings" role="alert">Pagamento upgrade modificato o ritirato: verifica i pezzi acquistati e da montare.</div>' : ''));
     }
 

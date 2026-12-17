@@ -8,7 +8,26 @@
         (/\bPC\s+GAMING\b/i.test(li.name || li.title || '') || props(li)._has_gpo);
     const quantity = li => Number(li.current_quantity ?? li.quantity);
 
+    // Ordini supplementari creati a mano in Shopify, senza i metadati del configuratore.
+    function daTitolo(li, nomi, ePc) {
+        const titolo = String(li.title || li.name || '').trim();
+        if (!/^(?:UPGRADE|INTEGRAZIONE|AGGIORNAMENTO ORDINE|WI-?FI|PACCHETTO UFFICIO|EXPRESS|SPEDIZIONE)\b/i.test(titolo)
+            || (titolo.match(/#\s*\d+/g) || []).length !== 1) return null;
+        const numero = titolo.match(/#\s*(\d{3,})\b(?![./-]\d)/);
+        const ordine = numero && nomi.get('#' + numero[1]);
+        if (!ordine) return null;
+        const pcs = (ordine.line_items || []).filter(ePc);
+        if (pcs.length !== 1 || Number(pcs[0].quantity) !== 1 || !pcs[0].id) return null;
+        const valore = titolo.replace(numero[0], '').replace(/^AGGIORNAMENTO ORDINE\s*[—:-]?\s*/i, '').trim();
+        const tipo = /\bRAM\b/i.test(valore) ? 'RAM' : /\b(?:SSD|NVME)\b/i.test(valore) ? 'SSD'
+            : /STRIMMER|STRIMER/i.test(valore) ? 'CAVI SLEEVE RGB' : /WI-?FI/i.test(valore) ? 'WIFI'
+            : /EXPRESS|SPEDIZIONE|PACCHETTO UFFICIO/i.test(valore) ? 'SERVIZIO' : 'UPGRADE';
+        return {_upgrade_ordine_id:ordine.id, _upgrade_linea_id:pcs[0].id, _upgrade_chiave:tipo, _upgrade_valore:valore};
+    }
+
     function riferimenti(ordini, opzioni = {}) {
+        const nomi = new Map();
+        for (const o of ordini || []) if (o.name) nomi.set(o.name, nomi.has(o.name) ? null : o);
         const originali = new Map((ordini || []).map(o => [String(o.id), o]));
         const out = new Map();
         for (const o of ordini || []) {
@@ -21,7 +40,11 @@
                 if (o.current_total_price == null || !Number.isFinite(total) || total + .01 < remaining) continue;
             }
             lines.forEach((li, indice) => {
-                const p = props(li), original = originali.get(String(p._upgrade_ordine_id || ''));
+                const raw = props(li);
+                const manuale = opzioni.titoli && !Object.keys(raw).some(k => k.startsWith('_upgrade_'))
+                    ? daTitolo(li, nomi, opzioni.ePc || pc) : null;
+                const p = manuale || raw, original = originali.get(String(p._upgrade_ordine_id || ''));
+                if (original === o) return;
                 if (!original || original.cancelled_at || (!opzioni.ancheSpediti && original.fulfillment_status === 'fulfilled') || quantity(li) <= 0 ||
                     !p._upgrade_chiave || !p._upgrade_valore || (!p._upgrade_linea_id && !opzioni.ancheSpediti)) return;
                 const pcs = (original.line_items || []).filter(opzioni.ePc || pc);
@@ -44,6 +67,7 @@
                 out.set(key, { key, id_upgrade: String(o.id), ordine_upgrade: o.name,
                     originale: String(original.id), scheda: String(original.id) + (totalPc > 1 ? '.' + number : ''),
                     linea_id: id(target.id), unita: unit, categoria: p._upgrade_categoria || p._upgrade_chiave,
+                    ...(opzioni.titoli ? {manuale:!!manuale, tipo:p._upgrade_chiave, quantita:quantity(li)} : {}),
                     valore: p._upgrade_valore, prezzo: Math.round(prezzo * 100) / 100 });
             });
         }
@@ -74,7 +98,8 @@
                 if (!Array.isArray(orders)) throw new Error('ordini_non_verificabili');
                 if (fresh) ordiniVerificati = Object.freeze([...orders]);
                 const events = riferimenti(orders);
-                if (!events.length && lastSignature === null) return { ok: true, pagati: 0, in_attesa: 0 };
+                const manuali = incassi(orders).filter(e => e.manuale);
+                if (!events.length && !manuali.length && lastSignature === null) return { ok: true, pagati: 0, in_attesa: 0 };
                 const dati = await config.caricaDati();
                 if (!dati?.generato) throw new Error('catalogo_non_verificabile');
                 const pending = inAttesa(events, dati, config.A);
@@ -82,7 +107,7 @@
                     .filter(e => !events.some(n => n.key === e.key) && inAttesa([e], dati, config.A).length === 0);
                 previous = events;
                 config.A.upgradeInAttesa([...pending, ...withdrawn.map(e => ({...e, ritirato:true}))]);
-                const signature = JSON.stringify([dati.generato, events, pending, withdrawn]);
+                const signature = JSON.stringify([dati.generato, events, pending, withdrawn, manuali]);
                 if (signature !== lastSignature) {
                     await config.ridisegna();
                     lastSignature = signature;
@@ -111,7 +136,7 @@
         return singleton.tick(ordini);
     }
     // La spedizione chiude il lavoro operativo, non cancella il ricavo storico.
-    const incassi = (ordini, opzioni = {}) => riferimenti(ordini, {...opzioni, ancheSpediti:true});
+    const incassi = (ordini, opzioni = {}) => riferimenti(ordini, {...opzioni, ancheSpediti:true, titoli:true});
     const api = { riferimenti, incassi, inAttesa, monitor, avvia,
         verifica: () => singleton?.tick() ?? Promise.resolve({ ok: false }),
         ordiniRecenti: () => singleton?.ordiniRecenti() ?? null };

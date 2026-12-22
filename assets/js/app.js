@@ -2829,7 +2829,7 @@ async function processShopifyOrders(ordersData) {
     
     
     
-    addSplitOrdersFromCache(processedOrdersCache, processedOrdersMap);
+    addSplitOrdersFromCache(processedOrdersCache, processedOrdersMap, paidOrders);
     addFinalizedSplitOrdersFromCache(processedOrdersCache, orderedOrdersMap);
     
     

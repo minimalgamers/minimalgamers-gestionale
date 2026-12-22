@@ -482,7 +482,7 @@ async function processProcessedOrdersWithSplitting(processedOrders, processedOrd
 
 
 
-function addSplitOrdersFromCache(processedOrdersCache, processedOrdersMap) {
+function addSplitOrdersFromCache(processedOrdersCache, processedOrdersMap, shopifyOrders = []) {
     for (const [shopifyId, savedOrder] of Object.entries(processedOrdersCache)) {
         
         if (shopifyId.includes('.') && !shopifyId.startsWith('MANUAL_')) {
@@ -501,17 +501,19 @@ function addSplitOrdersFromCache(processedOrdersCache, processedOrdersMap) {
             
             
             if (!processedOrdersMap.has(orderName)) {
+                const parent = shopifyOrders.find(order => String(order.id) === shopifyId.split('.')[0]);
+                const disponibile = value => value && String(value).trim().toUpperCase() !== 'N/A' ? value : null;
                 processedOrdersMap.set(orderName, {
                     id: shopifyId,
                     name: orderName,
-                    email: savedOrder.customerEmail || 'N/A',
-                    phone: savedOrder.customerPhone || 'N/A',
+                    email: disponibile(savedOrder.customerEmail) || disponibile(parent?.email) || disponibile(parent?.customer?.email) || 'N/A',
+                    phone: disponibile(savedOrder.customerPhone) || (parent && getPreferredCustomerPhone(parent)) || 'N/A',
                     createdAt: new Date().toISOString(),
                     financialStatus: 'paid',
                     fulfillmentStatus: null,
                     total: '0',
                     currency: 'EUR',
-                    billingName: 'PC sdoppiato',
+                    billingName: parent?.billing_address?.name || [parent?.customer?.first_name, parent?.customer?.last_name].filter(Boolean).join(' ') || 'PC sdoppiato',
                     operator: savedOrder.operator || null,
                     foglioDiLavoro: savedOrder.foglioDiLavoro || 1,
                     components: savedOrder.components || [],

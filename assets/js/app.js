@@ -814,19 +814,8 @@ function openWhatsAppDesktop(rawPhone, prefilledText = '') {
     if (!phone) return false;
 
     const encodedText = prefilledText ? `&text=${encodeURIComponent(prefilledText)}` : '';
-    const protocolUrl = `whatsapp://send?phone=${phone}${encodedText}`;
-
-    
-    const launcher = document.createElement('iframe');
-    launcher.style.display = 'none';
-    launcher.src = protocolUrl;
-    document.body.appendChild(launcher);
-
-    setTimeout(() => {
-        if (launcher.parentNode) {
-            launcher.parentNode.removeChild(launcher);
-        }
-    }, 1200);
+    const webUrl = `https://web.whatsapp.com/send?phone=${phone}${encodedText}`;
+    window.open(webUrl, '_blank', 'noopener');
 
     return false;
 }
@@ -1145,7 +1134,7 @@ function motivoErroreUpgradeWhatsApp(error) {
         telefono_assente: 'Manca un numero di telefono valido del cliente.',
         email_assente: 'Manca un indirizzo email valido del cliente.',
         bozza_bloccata: 'La bozza è pronta. Aprila dal collegamento qui e consenti il popup di Outlook se richiesto.',
-        app_bloccata: 'Consenti l’apertura dell’app WhatsApp. Puoi riprovare dal collegamento qui, senza creare un’altra pagina personale.',
+        app_bloccata: 'Apri WhatsApp Web dal collegamento qui, senza creare un’altra pagina personale.',
         pc_non_identificato: 'Il PC non è identificabile con certezza. Aggiorna i dati dell’ordine.',
         catalogo_upgrade_incompleto: 'Le opzioni di questo PC non sono state verificate: aggiorna il Buyer Desk prima di inviare il link. Non creo una pagina incompleta con il solo FPS Booster.',
         upgrade_pagato_in_aggiornamento: 'Questo PC ha un pagamento da allineare: la scheda si aggiorna automaticamente. Attendi prima di preparare un altro link, per non riproporre upgrade già acquistati.',
@@ -1173,15 +1162,12 @@ function preparaWhatsAppUpgrade(order) {
             const { pc, pagina, url } = await preparaPaginaUpgradePerContatto(order);
             const A = window.AccoppiamentoAuto;
             const testo = A.messaggioPaginaUpgrade(order, url, pc);
-            // Protocollo dell'app: niente pagina api.whatsapp.com o fallback web automatico.
-            appUrl = 'whatsapp://send?phone=' + phone + '&text=' + encodeURIComponent(testo);
-            // Un protocollo esterno richiesto nella stessa scheda non naviga a una
-            // pagina web. Se manca l'attivazione, il link nella notifica offre un nuovo
-            // clic autentico sullo stesso messaggio, senza un'altra richiesta al servizio.
-            try { window.location.assign(appUrl); }
-            catch { throw new Error('app_bloccata'); }
+            appUrl = 'https://web.whatsapp.com/send?phone=' + phone + '&text=' + encodeURIComponent(testo);
+            // Il browser può bloccare la scheda aperta dopo la preparazione asincrona:
+            // il collegamento nella notifica permette comunque un'apertura diretta.
+            try { window.open(appUrl, '_blank', 'noopener'); } catch { /* usare il collegamento */ }
             showNotification('Pagina pronta: ' + pagina.proposte + ' proposte' + (pagina.fps ? ' + FPS BOOSTER' : '') +
-                '. Consenti l’apertura di WhatsApp se richiesto. Se non si apre, usa il collegamento qui. In WhatsApp premi Invia.',
+                '. Se WhatsApp Web non si apre, usa il collegamento qui. In WhatsApp premi Invia.',
                 'success', { label: 'Apri WhatsApp', href: appUrl });
             return true;
         } catch (error) {
@@ -5386,12 +5372,13 @@ function showNotification(message, type = 'info', action = null) {
         transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
     `;
     notification.textContent = message;
-    // Only an app retry link. No new tab, HTML injection, web fallback or service call.
-    const hasAppAction = typeof action?.href === 'string' && /^whatsapp:\/\/send\?phone=\d+&text=/.test(action.href);
+    // Accetta solo il collegamento WhatsApp Web generato dal gestionale.
+    const hasAppAction = typeof action?.href === 'string' && /^https:\/\/web\.whatsapp\.com\/send\?phone=\d+&text=/.test(action.href);
     if (hasAppAction) {
         const retry = document.createElement('a');
         retry.href = action.href;
-        retry.target = '_self';
+        retry.target = '_blank';
+        retry.rel = 'noopener noreferrer';
         retry.textContent = String(action.label || 'Apri WhatsApp');
         retry.style.cssText = 'display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; padding: 8px 14px; border: 1px solid currentColor; border-radius: 8px; color: inherit; text-decoration: underline;';
         notification.style.maxWidth = 'min(640px, calc(100vw - 32px))';

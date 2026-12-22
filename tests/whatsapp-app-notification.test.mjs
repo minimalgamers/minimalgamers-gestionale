@@ -15,12 +15,13 @@ function fixture(){
   return {s,nodes,timers};
 }
 
-test('WhatsApp retry lives in the existing notification, same-tab link and 44px touch target',()=>{
+test('WhatsApp Web retry opens a new tab and has a 44px touch target',()=>{
   const {s,nodes,timers}=fixture();
-  const href='whatsapp://send?phone=393331234567&text='+encodeURIComponent('Ciao! 👋\nhttps://example.invalid/?c=PC2');
+  const href='https://web.whatsapp.com/send?phone=393331234567&text='+encodeURIComponent('Ciao! 👋\nhttps://example.invalid/?c=PC2');
   s.showNotification('Messaggio pronto','success',{href,label:'Apri WhatsApp'});
   const anchor=nodes[0].children.find(n=>n.tag==='a');
-  assert.equal(anchor.href,href);assert.equal(anchor.target,'_self');
+  assert.equal(anchor.href,href);assert.equal(anchor.target,'_blank');
+  assert.equal(anchor.rel,'noopener noreferrer');
   assert.equal(anchor.textContent,'Apri WhatsApp');
   assert.match(anchor.style.cssText,/min-height: 44px/);
   assert.equal(timers.at(-1).ms,30000);
@@ -41,7 +42,7 @@ for(const href of ['javascript:alert(1)','https://example.invalid/','whatsapp://
 
 test('retry label is literal text, never HTML',()=>{
   const {s,nodes}=fixture();s.showNotification('Messaggio','success',{
-    href:'whatsapp://send?phone=393331234567&text=test',label:'<img src=x onerror=alert(1)>'});
+    href:'https://web.whatsapp.com/send?phone=393331234567&text=test',label:'<img src=x onerror=alert(1)>'});
   const anchor=nodes[0].children.find(n=>n.tag==='a');
   assert.equal(anchor.textContent,'<img src=x onerror=alert(1)>');assert.equal(anchor.innerHTML,undefined);
 });

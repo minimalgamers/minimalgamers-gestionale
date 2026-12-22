@@ -3365,7 +3365,7 @@ async function renderProcessedOrders(ordersMap) {
                             <img src="assets/img/gmail.avif" alt="Email" style="width: 28px; height: 28px;">
                         </a>
                         ` : ''}
-                        ${order.phone && order.phone !== 'N/A' ? `
+                        ${(order.phone && order.phone !== 'N/A') || /^\d+\.\d+$/.test(String(order.id)) ? `
                         <a href="#" class="contact-whatsapp-btn" style="background: none; border: none; cursor: pointer; padding: 4px; transition: all 0.3s ease; display: flex; align-items: center; justify-content: center; opacity: 0.8; text-decoration: none;" onmouseover="this.style.opacity='1'; this.style.transform='scale(1.1)'" onmouseout="this.style.opacity='0.8'; this.style.transform='scale(1)'" title="Contatta su WhatsApp con template">
                             <img src="assets/img/whatsapp.avif" alt="WhatsApp" style="width: 28px; height: 28px;">
                         </a>
@@ -3414,9 +3414,14 @@ async function renderProcessedOrders(ordersMap) {
                 whatsappBtn.dataset.upgradeBusy = '1';
                 whatsappBtn.setAttribute('aria-busy', 'true');
                 whatsappBtn.title = 'Preparo pagina personale e messaggio…';
-                const liveOrder = getCurrentProcessedOrderById(order.id) || order;
-                const components = collectOrderComponentsForMessaging(order.id, liveOrder);
                 try {
+                    let liveOrder = getCurrentProcessedOrderById(order.id) || order;
+                    if (!formatPhoneForWhatsApp(getPreferredCustomerPhone(liveOrder))) {
+                        const numero = window.prompt('Inserisci il numero WhatsApp verificato del cliente:');
+                        if (!numero || !formatPhoneForWhatsApp(numero)) return;
+                        liveOrder = { ...liveOrder, phone: numero };
+                    }
+                    const components = collectOrderComponentsForMessaging(order.id, liveOrder);
                     await contactWithTemplateSelection('whatsapp', liveOrder, components);
                 } finally {
                     delete whatsappBtn.dataset.upgradeBusy;

@@ -52,6 +52,12 @@ function ambiente(opzioni = {}) {
         return f;
     };
     const s = { window: { AccoppiamentoAuto: api, UpgradePaidSync: { verifica: async () => ({ ok: true }) }, open: (url, target, features) => {
+        if (url.startsWith('https://web.whatsapp.com/')) {
+            if (opzioni.erroreApp) throw new Error('popup_bloccato');
+            if (opzioni.bloccato) return null;
+            traccia.aperture.push(url);
+            return null;
+        }
         if (opzioni.erroreBozza) throw new Error('popup_bloccato');
         if (opzioni.bloccato) return null;
         const f = finestra(); Object.assign(f, { url, target, features }); return f;
@@ -115,8 +121,9 @@ test('un clic crea tutte le 13 alternative di tutte le 7 famiglie, non solo i co
     assert.deepEqual(traccia.forza, [true]);
     assert.equal(traccia.legacy, 0);
     const chat = new URL(traccia.aperture[0]);
-    assert.equal(chat.protocol, 'whatsapp:');
-    assert.equal(chat.hostname, 'send');
+    assert.equal(chat.protocol, 'https:');
+    assert.equal(chat.hostname, 'web.whatsapp.com');
+    assert.equal(chat.pathname, '/send');
     assert.equal(chat.searchParams.get('phone'), '393331234567');
     assert.match(chat.searchParams.get('text'), /Ciao Mario!.*\n/);
     assert.match(chat.searchParams.get('text'), /solo il PC 2 di 2/);
@@ -141,6 +148,7 @@ test('doppio clic sullo stesso PC: una sola richiesta e una sola chat', async ()
     assert.equal(traccia.richieste.length, 1);
     assert.equal(traccia.finestre.length, 0);
     assert.equal(traccia.aperture.length,1);
+    assert.match(traccia.notifiche.at(-1).action.href, /^https:\/\/web\.whatsapp\.com\/send\?/);
     assert.equal(await s.preparaWhatsAppUpgrade(ordine), true, 'un secondo invio intenzionale rimane possibile');
 });
 
@@ -209,7 +217,8 @@ test('popup bloccati: il percorso senza schede continua a preparare il messaggio
     const {s,traccia}=ambiente({bloccato:true});
     assert.equal(await s.preparaWhatsAppUpgrade(ordine),true);
     assert.equal(traccia.richieste.length,1);
-    assert.equal(traccia.aperture.length,1);
+    assert.equal(traccia.aperture.length,0);
+    assert.match(traccia.notifiche.at(-1).action.href, /^https:\/\/web\.whatsapp\.com\/send\?/);
     assert.equal(traccia.finestre.length,0);
 });
 
@@ -350,30 +359,27 @@ test('WhatsApp ed email attendono una verifica riuscita dei pagamenti', async ()
     }
 });
 
-test('13/10: app installata senza pagina intermedia, riapertura con stesso testo/link e nessuna nuova richiesta', async () => {
+test('WhatsApp Web: riapertura con stesso testo e nessuna nuova richiesta', async () => {
     const {s,traccia}=ambiente();
     assert.equal(await s.preparaWhatsAppUpgrade(ordine),true);
     const link=traccia.notifiche.at(-1).action;
     assert.equal(link.href,traccia.aperture[0]);
-    assert.equal(new URL(link.href).protocol,'whatsapp:');
+    assert.equal(new URL(link.href).hostname,'web.whatsapp.com');
     assert.match(link.label,/Apri WhatsApp/);
-    assert.match(traccia.notifiche.at(-1).msg,/Consenti l’apertura/);
+    assert.match(traccia.notifiche.at(-1).msg,/Se WhatsApp Web non si apre/);
     assert.equal(traccia.richieste.length,1);
-    assert.doesNotMatch(blocco('function preparaWhatsAppUpgrade','function preparaEmailUpgrade'),/['"`]https:\/\/(?:api|web)\.whatsapp\.com|['"`]https:\/\/wa\.me/);
-    assert.doesNotMatch(blocco('function preparaWhatsAppUpgrade','function preparaEmailUpgrade'),/window\.open|about:blank|_blank|chat\.document/);
     const testo=new URL(traccia.aperture[0]).searchParams.get('text');
     assert.ok(testo.includes('👋')&&testo.includes('🎧'));
     assert.ok(testo.includes('\n\nhttps://www.minimalgamers.it/pages/aggiornamento-ordine?c='));
     assert.doesNotMatch(testo,/�/);
 });
 
-test('13/10: rifiuto immediato del protocollo non dichiara WhatsApp aperto e non ripiega sul web', async () => {
+test('popup bloccato conserva il collegamento WhatsApp Web', async () => {
     const {s,traccia}=ambiente({erroreApp:true});
-    assert.equal(await s.preparaWhatsAppUpgrade(ordine),false);
+    assert.equal(await s.preparaWhatsAppUpgrade(ordine),true);
     assert.equal(traccia.finestre.length,0);
     assert.equal(traccia.aperture.length,0);
     assert.equal(traccia.richieste.length,1);
-    assert.equal(traccia.notifiche.at(-1).tipo,'error');
-    assert.equal(new URL(traccia.notifiche.at(-1).action.href).protocol,'whatsapp:');
+    assert.equal(new URL(traccia.notifiche.at(-1).action.href).hostname,'web.whatsapp.com');
     assert.equal(traccia.legacy,0);
 });
